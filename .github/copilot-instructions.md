@@ -6,6 +6,7 @@ You are coding in the DocRAG-Studio repository, a modular Retrieval-Augmented Ge
 - `apps/web`: Next.js web application (React, SSE client)
 - `apps/api`: Custom Node.js http server (Dynamic routing)
 - `packages/ingestion`: Loaders, splitters, embeddings, hashing
+- `packages/graph`: LangGraph ingestion pipeline coordination
 - `packages/retrieval`: Vector store adapters (Local, Pinecone, Chroma)
 - `packages/config`: Config sharing
 - `scripts`: Utility and verification scripts

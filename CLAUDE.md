@@ -5,6 +5,7 @@
   - `apps/web`: Next.js frontend (React 19, Next 16.0.1, SSE client)
   - `apps/api`: Custom Node.js http server (dynamic router mapping `/api/routes/<name>` -> `./routes/<name>.ts`)
   - `packages/ingestion`: Loaders, splitters, embeddings, hashing
+  - `packages/graph`: LangGraph ingestion pipeline coordination
   - `packages/retrieval`: Vector store adapters (Local, Pinecone, Chroma)
   - `packages/config`: Config sharing
 - **Environment**: Node.js ESM (type: "module"), TypeScript. Keep ES module imports correct (`.js` path references required in compiled ES modules).
