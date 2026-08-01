@@ -7,6 +7,43 @@ import { storeEmbeddings } from "../ingestion/store.js";
 import type { Document } from "@langchain/core/documents";
 import type { LoadedDocument } from "../ingestion/loaders.js"; // Import LoadedDocument
 
+interface Checkpoint {
+  v: number;
+  ts: string;
+  channelValues: Record<string, unknown>;
+  channelVersions: Record<string, number>;
+  versionsSeen: Record<string, Record<string, number>>;
+}
+
+type RunnableConfig = Record<string, unknown>;
+
+type ConfigurableFieldSpec = {
+  id: string;
+  annotation: any;
+  name: string | null;
+  description: string | null;
+  default: any;
+  isShared?: boolean;
+  dependencies: string[] | null;
+};
+
+class MemorySaver {
+  at = "end_of_run" as "end_of_run";
+  storage = new Map<string, Checkpoint>();
+
+  get configSpecs(): ConfigurableFieldSpec[] {
+    return [];
+  }
+
+  get(config: RunnableConfig): Checkpoint | undefined {
+    return this.storage.get(JSON.stringify(config));
+  }
+
+  put(config: RunnableConfig, checkpoint: Checkpoint): void {
+    this.storage.set(JSON.stringify(config), checkpoint);
+  }
+}
+
 // Zod schema for the graph state
 const graphStateSchema = z.object({
   filePaths: z.array(z.string()),
@@ -74,5 +111,6 @@ export function buildIngestionGraph() {
   workflow.addEdge("embed", "store");
   workflow.addEdge("store", END);
 
-  return workflow.compile();
+  const checkpointer = new MemorySaver();
+  return workflow.compile(checkpointer as any);
 }

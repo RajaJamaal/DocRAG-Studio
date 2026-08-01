@@ -30,6 +30,13 @@ export type RAGStreamEvent =
   | { type: "token"; token: string }
   | { type: "sources"; sources: RAGSource[] };
 
+const structuredAnswerSchema = z.object({
+  answer: z.string().describe("The final answer to the user's query."),
+  sources: z.array(sourceSchema).describe("The source documents used to generate the answer."),
+});
+
+type StructuredAnswer = z.infer<typeof structuredAnswerSchema>;
+
 function normalizeModelContent(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -54,14 +61,12 @@ function buildPrompt(query: string, contexts: RetrievedContext[]): string {
 
   return `You are a helpful assistant who responds ONLY to the provided context.
 Use ONLY the provided context to answer the question below.
-Cite each grounded claim with [source:n] where n is the source index.
 If there is no relevant context to answer the question, answer exactly: "${NO_CONTEXT_FALLBACK}".
 Do not provide additional information beyond the provided context.
-Format the answer as clean Markdown for readability:
+Format the answer as clean Markdown when appropriate:
 - Use short section headers (## / ###) when the answer has multiple parts.
 - Prefer concise bullet points over dense paragraphs.
 - Keep each bullet focused on one idea.
-- Put citations at the end of the relevant bullet or sentence.
 
 Context:
 ${contextText}
@@ -69,7 +74,18 @@ ${contextText}
 Question:
 ${query}
 
-Answer (with inline citations):`;
+Return ONLY valid JSON with this shape:
+{
+  "answer": "string",
+  "sources": [
+    {"ref": 0, "id": "string", "title": "string", "snippet": "string"}
+  ]
+}
+
+Do not add markdown formatting, backticks, or explanatory text around the JSON.
+If there is no relevant context to answer the question, return exactly:
+"I don't know, Please provide context!"
+`; 
 }
 
 function extractCitationIndexes(answer: string): number[] {
@@ -162,10 +178,14 @@ export async function answerQuery(
   }
 
   const model = buildModel(false);
+  const structuredModel = model.withStructuredOutput(structuredAnswerSchema, {
+    name: "RAGAnswer",
+  });
   const prompt = buildPrompt(query, contexts);
-  const response = await model.invoke(prompt);
-  const answer = normalizeModelContent(response.content).trim() || NO_CONTEXT_FALLBACK;
-  const sources = buildSources(contexts, answer);
+  const response = await structuredModel.invoke(prompt);
+
+  const answer = (typeof response.answer === "string" ? response.answer.trim() : NO_CONTEXT_FALLBACK) || NO_CONTEXT_FALLBACK;
+  const sources = isNoContextAnswer(answer) ? [] : response.sources;
 
   return answerSchema.parse({ answer, sources });
 }
@@ -185,19 +205,42 @@ export async function* streamAnswerQuery(
   }
 
   const model = buildModel(true);
+  const structuredModel = model.withStructuredOutput(structuredAnswerSchema, {
+    name: "RAGAnswer",
+  });
   const prompt = buildPrompt(query, contexts);
-  const stream = await model.stream(prompt);
+  const stream = await structuredModel.stream(prompt);
 
   let fullAnswer = "";
 
   for await (const chunk of stream) {
-    const token = normalizeModelContent(chunk.content);
+    const token = normalizeModelContent((chunk as any).content);
     if (!token) continue;
     fullAnswer += token;
     yield { type: "token", token };
   }
 
   const answerText = fullAnswer.trim() || NO_CONTEXT_FALLBACK;
-  const sources = buildSources(contexts, answerText);
+  let sources: RAGSource[] = [];
+
+  if (!isNoContextAnswer(answerText)) {
+    try {
+      const parsed = JSON.parse(answerText) as Partial<StructuredAnswer>;
+      if (typeof parsed.answer === "string" && Array.isArray(parsed.sources)) {
+        sources = parsed.sources.map((source) => ({
+          ref: source.ref,
+          id: source.id,
+          title: source.title,
+          snippet: source.snippet,
+          metadata: source.metadata,
+        }));
+      } else {
+        sources = buildSources(contexts, answerText);
+      }
+    } catch {
+      sources = buildSources(contexts, answerText);
+    }
+  }
+
   yield { type: "sources", sources };
 }
