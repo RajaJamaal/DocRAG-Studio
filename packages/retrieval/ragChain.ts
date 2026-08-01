@@ -205,11 +205,8 @@ export async function* streamAnswerQuery(
   }
 
   const model = buildModel(true);
-  const structuredModel = model.withStructuredOutput(structuredAnswerSchema, {
-    name: "RAGAnswer",
-  });
   const prompt = buildPrompt(query, contexts);
-  const stream = await structuredModel.stream(prompt);
+  const stream = await model.stream(prompt);
 
   let fullAnswer = "";
 

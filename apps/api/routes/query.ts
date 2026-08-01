@@ -1,4 +1,5 @@
 import { z } from "zod";
+import url from "url";
 // Local type fallbacks to avoid requiring 'next' types in environments where Next.js isn't installed
 type NextApiRequest = import("http").IncomingMessage & {
   query?: Record<string, any> | string;
@@ -43,6 +44,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } else if (req.method === "GET") {
       if (req.query && typeof req.query === "object" && "q" in req.query) {
         q = (req.query as Record<string, any>).q;
+      } else {
+        const parsedUrl = url.parse(req.url || "", true);
+        const queryParam = parsedUrl.query.q;
+        if (typeof queryParam === "string") {
+          q = queryParam;
+        } else if (Array.isArray(queryParam)) {
+          q = queryParam[0];
+        }
       }
     }
 
