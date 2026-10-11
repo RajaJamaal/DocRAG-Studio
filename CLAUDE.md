@@ -28,3 +28,21 @@
 - **Typescript Check**: Run typescript compiler check.
 - **Contract Verification**: Run `npm run test:contracts` to ensure all vector store adapters pass.
 - **No Hallucinated Imports**: Always double-check imports have correct `.js` extensions for ESM runtime.
+
+## Standing Rules (gap closure)
+Plan and status: `docs/GAP_PLAN.md`. Decisions: `docs/DECISIONS.md`.
+1. One phase at a time. Stop at the end of each phase and wait for approval.
+2. Never run AWS deploy, bootstrap or destroy. Print each command with a cost estimate; the user runs it. This session has no AWS credentials.
+3. Check current official docs for AWS, MCP and SDK facts, and say what was checked. If you cannot check, say so.
+4. Write tests first for anything about tenant isolation.
+5. Keep existing behaviour and the vector-store adapter switch working. The test suite must pass before a phase is done.
+6. Small commits. No secrets in the repo. Store tenant API keys hashed.
+7. Report failures and unfinished parts plainly. Call nothing working unless it was run.
+8. Ask when something is ambiguous.
+9. End of every phase: record what was built, why, and one rejected alternative per major decision in `docs/DECISIONS.md`; leave one marked piece for the user with skipped tests; ask five interview questions one at a time and correct the answers.
+
+## Standing Rules
+Gap-closure standing rules live in `CLAUDE.md` (section "Standing Rules"). Follow them.
+
+## Standing Rules
+Gap-closure standing rules live in `CLAUDE.md` (section "Standing Rules"). Follow them.

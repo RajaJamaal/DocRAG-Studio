@@ -30,3 +30,6 @@ You are coding in the DocRAG-Studio repository, a modular Retrieval-Augmented Ge
 - **SHA-256 Content Hashing**: Ingestion checks for file uniqueness using SHA-256 hash. Duplicate content upload must fail with 409 Conflict.
 - **Vector Adapters**: Must implement `VectorStoreLike` interface (`packages/retrieval/vectorStoreLoader/types.ts`).
 - **Verifications**: Verify changes using contract tests: `npm run test:contracts`.
+
+## Standing Rules
+Gap-closure standing rules live in `CLAUDE.md` (section "Standing Rules"). Follow them.
