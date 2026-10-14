@@ -11,13 +11,14 @@ export type LoadedDocument = {
 
 export async function loadDocuments(
   filePaths: string[],
-  opts?: { fileHashes?: Record<string, string> }
+  opts?: { fileHashes?: Record<string, string>; sourceNames?: Record<string, string> }
 ): Promise<LoadedDocument[]> {
   const docs: LoadedDocument[] = [];
 
   for (const filePath of filePaths) {
     const ext = path.extname(filePath).toLowerCase();
-    const basename = path.basename(filePath);
+    // Uploads are stored under generated IDs; citations show the original name.
+    const basename = opts?.sourceNames?.[filePath] ?? path.basename(filePath);
 
     let content = "";
     if (ext === ".txt" || ext === ".md") {

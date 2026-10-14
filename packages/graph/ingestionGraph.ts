@@ -48,6 +48,7 @@ class MemorySaver {
 const graphStateSchema = z.object({
   filePaths: z.array(z.string()),
   fileHashes: z.record(z.string()).optional(),
+  sourceNames: z.record(z.string()).optional(),
   documents: z.array(
     z.object({
       id: z.string(),
@@ -67,7 +68,10 @@ type GraphState = z.infer<typeof graphStateSchema>;
 
 async function load(state: GraphState): Promise<Partial<GraphState>> {
   console.log("---LOADING DOCUMENTS---");
-  const documents = await loadDocuments(state.filePaths, { fileHashes: state.fileHashes });
+  const documents = await loadDocuments(state.filePaths, {
+    fileHashes: state.fileHashes,
+    sourceNames: state.sourceNames,
+  });
   return { documents };
 }
 
@@ -94,6 +98,7 @@ export function buildIngestionGraph() {
     channels: {
       filePaths: { value: null },
       fileHashes: { value: null },
+      sourceNames: { value: null },
       documents: { value: null },
       chunks: { value: null },
       processedChunks: { value: null },
