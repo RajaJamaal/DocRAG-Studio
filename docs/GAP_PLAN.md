@@ -11,7 +11,7 @@ Order: P0 → P1A → P1B → P3 (MCP) → P2 (AWS). MCP runs before AWS by deci
 ## Status
 | Phase | Status | Hours |
 |---|---|---|
-| P0 Safety and test harness | NOT STARTED | 9.5 to 12.5 |
+| P0 Safety and test harness | DONE 2026-10-14 (your piece and interview pending) | 9.5 to 12.5 |
 | P1A Trustworthy answers | NOT STARTED | 11 to 15 |
 | P1B Multi-tenancy | NOT STARTED | 20 to 29 |
 | P3 MCP stdio server | NOT STARTED | 6 to 9 |
@@ -19,7 +19,7 @@ Order: P0 → P1A → P1B → P3 (MCP) → P2 (AWS). MCP runs before AWS by deci
 | Per-phase wrap-ups | - | 2 to 3 each |
 
 ## P0 Safety and test harness
-- Vitest with an in-memory server and an explicitly injected deterministic fake embedder.
+- Test harness: `node:test` (Vitest 5 does not support Node 23; see DECISIONS.md) with an explicitly selected deterministic fake embedder.
 - API listens on 127.0.0.1; CORS allows only the local web app. Test: a foreign Origin gets no CORS header.
 - Uploads saved under a generated ID, with size and type checks before writing. Tests: `../` names create nothing outside uploads; oversize gets 413.
 - `DATA_DIR` setting so each pilot client gets its own folder.
