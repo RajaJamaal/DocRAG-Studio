@@ -82,7 +82,7 @@ async function main() {
 
   // 4) Runtime defaults/env should match quickstart.
   assert(
-    includes(server, "const port = process.env.PORT ? Number(process.env.PORT) : 3001;"),
+    includes(server, "(process.env.PORT ? Number(process.env.PORT) : 3001)"),
     "API default port is not 3001"
   );
   assert(
