@@ -15,18 +15,19 @@
 - **Run Backend API**: `npm run dev:api` (starts server on port 3001)
 - **Run Frontend UI**: `cd apps/web && npm run dev` (starts next.js on port 3000)
 - **Run Ingestion**: `npm run ingest`
-- **Run Contract Tests**: `npm run test:contracts`
+- **Run Tests**: `npm test` (behaviour tests, Node's built-in runner)
+- **Run Contract Checks**: `npm run test:contracts` (source-text checks only)
 
 ## Development Guidelines
 - **Strict Grounding**: If the retrieved context is insufficient, the assistant MUST answer: `"I don't know, Please provide context!"` and display no source citations.
-- **SHA-256 Hashing**: Ingestion calculates the SHA-256 content hash of files. Uploading the same content twice must fail with a 409 Conflict.
+- **SHA-256 Hashing**: Ingestion calculates the SHA-256 content hash of files. Uploading the same content twice must fail with a 409 Conflict (upload route only; `npm run ingest` does not check yet).
 - **Modular Adapters**: Vector stores implement `VectorStoreLike` (Local, Pinecone, Chroma). Provider is dynamically selected via `.env` `VECTOR_STORE_PROVIDER`.
-- **Citations**: Source citations are formatted inline as `(source: [filename])`. Details of citation snippets are shown under a collapsible `<details>` element in the UI.
+- **Citations**: Sources arrive in a `sources` SSE event after the answer finishes streaming. The UI then rewrites any `[source:n]` markers as `(source: [filename])`. Snippets show under a collapsible `<details>` element.
 - **UI Styling**: Premium Glassmorphism dark theme using vanilla CSS (`page.css`).
 
 ## Definition of Done
 - **Typescript Check**: Run typescript compiler check.
-- **Contract Verification**: Run `npm run test:contracts` to ensure all vector store adapters pass.
+- **Tests**: `npm test` must pass. `npm run test:contracts` only checks source text; it does not exercise adapters.
 - **No Hallucinated Imports**: Always double-check imports have correct `.js` extensions for ESM runtime.
 
 ## Standing Rules (gap closure)
@@ -40,9 +41,3 @@ Plan and status: `docs/GAP_PLAN.md`. Decisions: `docs/DECISIONS.md`.
 7. Report failures and unfinished parts plainly. Call nothing working unless it was run.
 8. Ask when something is ambiguous.
 9. End of every phase: record what was built, why, and one rejected alternative per major decision in `docs/DECISIONS.md`; leave one marked piece for the user with skipped tests; ask five interview questions one at a time and correct the answers.
-
-## Standing Rules
-Gap-closure standing rules live in `CLAUDE.md` (section "Standing Rules"). Follow them.
-
-## Standing Rules
-Gap-closure standing rules live in `CLAUDE.md` (section "Standing Rules"). Follow them.
