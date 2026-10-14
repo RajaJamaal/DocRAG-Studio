@@ -2,7 +2,7 @@ import util from "util";
 
 async function main(){
   try {
-    const mod = await import("../packages/retrieval/vectorStoreLoader.ts");
+    const mod = await import("../packages/retrieval/vectorStoreLoader/index.js");
     const loadVectorStore = mod.loadVectorStore as () => Promise<any>;
     const retriever = await loadVectorStore();
     const res = await retriever.similaritySearch("What is DocRAG Studio?", 3);

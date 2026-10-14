@@ -21,7 +21,6 @@ const querySchema = z.object({
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   console.log('[route:query] handler invoked');
-  console.log('[route:query] req.method, req.url', (req as any).method, (req as any).url);
 
   try {
     let q: string | undefined;
@@ -62,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return;
     }
 
-    console.log('[route:query] query=', q);
+    console.log('[route:query] query received, length', q.length);
     console.log('[route:query] loading vector store');
     console.log('[route:query] calling loadVectorStore()');
     const retriever = await loadVectorStore();

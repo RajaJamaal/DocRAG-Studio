@@ -78,7 +78,7 @@ export class LocalVectorStore implements VectorStoreLike {
 
     async similaritySearch(query: string, k = 3): Promise<DocumentLike[]> {
         await this.init();
-        console.log('[LocalVectorStore] similaritySearch entry', { query, k });
+        console.log('[LocalVectorStore] similaritySearch entry', { k });
         const qVec = await embedQuery(query);
 
         const scores = this.vectors.map((v) => ({

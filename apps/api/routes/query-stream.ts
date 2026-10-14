@@ -27,7 +27,8 @@ const querySchema = z.object({
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  console.log('[route:query-stream] handler invoked', { method: (req as any).method, url: (req as any).url });
+  // The URL carries the question for GET requests, so it is not logged.
+  console.log('[route:query-stream] handler invoked', { method: (req as any).method });
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
