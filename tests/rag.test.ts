@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { FakeListChatModel } from "@langchain/core/utils/testing";
+import { useTestEnv } from "./helpers.js";
+
+useTestEnv();
+const { answerQuery, streamAnswerQuery, NO_CONTEXT_FALLBACK } = await import("../packages/retrieval/ragChain.js");
+
+const contexts = [
+  { pageContent: "Administrator accounts must use MFA.", metadata: { source: "policy.pdf", page: 1, embedding: [0.1] }, score: 0.9 },
+  { pageContent: "Backups are kept for 35 days.", metadata: { source: "policy.pdf", page: 3 }, score: 0.4 },
+];
+const retriever = { similaritySearch: async (_q: string, k = 3) => contexts.slice(0, k) };
+const model = (...responses: string[]) => new FakeListChatModel({ responses });
+
+test("a valid citation becomes a source built from the retrieved chunk", async () => {
+  const r = await answerQuery(retriever, "q", { model: model("MFA is required [source:0].") as any });
+  assert.equal(r.status, "answered");
+  assert.deepEqual(r.sources.map((s) => [s.ref, s.title, s.page]), [[0, "policy.pdf", 1]]);
+  assert.equal("metadata" in r.sources[0], false, "metadata (with embeddings) must not leak to clients");
+});
+
+test("a citation to a passage that was not retrieved is dropped", async () => {
+  const r = await answerQuery(retriever, "q", { model: model("MFA [source:0]. Made up [source:7].") as any });
+  assert.deepEqual(r.sources.map((s) => s.ref), [0]);
+  assert.equal(r.answer.includes("[source:7]"), false);
+});
+
+test("an answer with no valid citation is marked uncited, with no sources", async () => {
+  const r = await answerQuery(retriever, "q", { model: model("Probably yes.") as any });
+  assert.equal(r.status, "uncited");
+  assert.deepEqual(r.sources, []);
+});
+
+test("the exact refusal returns no sources", async () => {
+  const r = await answerQuery(retriever, "q", { model: model(NO_CONTEXT_FALLBACK) as any });
+  assert.equal(r.status, "no_context");
+  assert.deepEqual(r.sources, []);
+});
+
+test("an answer that merely starts with 'I don't know' is not treated as a refusal", async () => {
+  const r = await answerQuery(retriever, "q", {
+    model: model("I don't know the exact date, but backups are kept 35 days [source:1].") as any,
+  });
+  assert.equal(r.status, "answered");
+});
+
+test("below the relevance cutoff the model is never called", async () => {
+  const explode = { invoke: async () => { throw new Error("model must not be called"); } };
+  const r = await answerQuery(retriever, "q", { minScore: 0.95, model: explode as any });
+  assert.equal(r.status, "no_context");
+});
+
+test("streaming yields tokens, then sources with a status", async () => {
+  const events: any[] = [];
+  for await (const e of streamAnswerQuery(retriever, "q", { model: model("Kept 35 days [source:1].") as any })) events.push(e);
+  const last = events.at(-1) as any;
+  assert.ok(events.filter((e) => e.type === "token").length > 1);
+  assert.equal(last.type, "sources");
+  assert.equal(last.status, "answered");
+  assert.deepEqual(last.sources.map((s: any) => s.page), [3]);
+});

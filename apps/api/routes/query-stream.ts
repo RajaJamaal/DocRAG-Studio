@@ -80,7 +80,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (event.type === "token") {
         res.write(`event: token\ndata: ${JSON.stringify({ token: event.token })}\n\n`);
       } else if (event.type === "sources") {
-        res.write(`event: sources\ndata: ${JSON.stringify({ sources: event.sources })}\n\n`);
+        res.write(`event: sources\ndata: ${JSON.stringify({ sources: event.sources, status: event.status })}\n\n`);
       }
     }
     res.write(`event: done\ndata: [DONE]\n\n`);

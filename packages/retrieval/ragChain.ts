@@ -1,41 +1,42 @@
-import { z } from "zod";
 import { ChatOpenAI } from "@langchain/openai";
+import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import path from "path";
 import type { RetrieverLike } from "./vectorStoreLoader/index.js";
 
-const NO_CONTEXT_FALLBACK = "I don't know, Please provide context!";
+export const NO_CONTEXT_FALLBACK = "I don't know, Please provide context!";
 
-const sourceSchema = z.object({
-  ref: z.number().optional(),
-  id: z.string().optional(),
-  title: z.string().optional(),
-  snippet: z.string(),
-  metadata: z.record(z.unknown()).optional(),
-});
+// Sources are built only from retrieved chunks, never from text the model wrote.
+export type RAGSource = {
+  ref: number;
+  id: string;
+  title: string;
+  page?: number;
+  snippet: string;
+  score?: number;
+};
 
-const answerSchema = z.object({
-  answer: z.string().describe("The final answer to the user's query."),
-  sources: z.array(sourceSchema).describe("The source documents used to generate the answer."),
-});
+// answered: at least one valid citation. no_context: refused, or nothing relevant retrieved.
+// uncited: the model answered without citing any retrieved chunk, so it needs human review.
+export type AnswerStatus = "answered" | "no_context" | "uncited";
+export type RAGResult = { answer: string; sources: RAGSource[]; status: AnswerStatus };
+export type RAGStreamEvent =
+  | { type: "token"; token: string }
+  | { type: "sources"; sources: RAGSource[]; status: AnswerStatus };
 
-type RetrievedContext = {
+export type AnswerOptions = {
+  topK?: number;
+  // Contexts scoring below this are dropped. Unset until calibrated on the golden set.
+  minScore?: number;
+  // Injected in tests; defaults to OpenAI.
+  model?: BaseChatModel;
+};
+
+export type RetrievedContext = {
   id?: string;
   pageContent: string;
   metadata?: Record<string, unknown>;
+  score?: number;
 };
-
-export type RAGSource = z.infer<typeof sourceSchema>;
-export type RAGResult = z.infer<typeof answerSchema>;
-export type RAGStreamEvent =
-  | { type: "token"; token: string }
-  | { type: "sources"; sources: RAGSource[] };
-
-const structuredAnswerSchema = z.object({
-  answer: z.string().describe("The final answer to the user's query."),
-  sources: z.array(sourceSchema).describe("The source documents used to generate the answer."),
-});
-
-type StructuredAnswer = z.infer<typeof structuredAnswerSchema>;
 
 function normalizeModelContent(content: unknown): string {
   if (typeof content === "string") return content;
@@ -54,110 +55,97 @@ function normalizeModelContent(content: unknown): string {
   return "";
 }
 
-function buildPrompt(query: string, contexts: RetrievedContext[]): string {
+function describe(ctx: RetrievedContext): string {
+  const source = typeof ctx.metadata?.source === "string" ? path.basename(ctx.metadata.source) : "unknown";
+  const page = typeof ctx.metadata?.page === "number" ? `, page ${ctx.metadata.page}` : "";
+  return `${source}${page}`;
+}
+
+export function buildPrompt(query: string, contexts: RetrievedContext[]): string {
   const contextText = contexts
-    .map((c, i) => `[[source:${i}]]\n${c.pageContent}`)
+    .map((c, i) => `[source:${i}] (${describe(c)})\n${c.pageContent}`)
     .join("\n\n---\n\n");
 
-  return `You are a helpful assistant who responds ONLY to the provided context.
-Use ONLY the provided context to answer the question below.
-If there is no relevant context to answer the question, answer exactly: "${NO_CONTEXT_FALLBACK}".
-Do not provide additional information beyond the provided context.
-Format the answer as clean Markdown when appropriate:
-- Use short section headers (## / ###) when the answer has multiple parts.
-- Prefer concise bullet points over dense paragraphs.
-- Keep each bullet focused on one idea.
+  return `Answer the question using ONLY the numbered context passages below.
+Rules:
+- End every sentence that states a fact with the marker of the passage that supports it, for example [source:0]. Use several markers if several passages support it.
+- Only use markers for passages listed below.
+- If the passages do not contain the answer, reply with exactly: ${NO_CONTEXT_FALLBACK}
+- Do not use outside knowledge.
+- Use clean Markdown. Prefer short bullet points for multi-part answers.
 
 Context:
 ${contextText}
 
 Question:
-${query}
-
-Return ONLY valid JSON with this shape:
-{
-  "answer": "string",
-  "sources": [
-    {"ref": 0, "id": "string", "title": "string", "snippet": "string"}
-  ]
+${query}`;
 }
 
-Do not add markdown formatting, backticks, or explanatory text around the JSON.
-If there is no relevant context to answer the question, return exactly:
-"I don't know, Please provide context!"
-`; 
-}
-
-function extractCitationIndexes(answer: string): number[] {
-  const citationRegex = /\[source:(\d+)\]/gi;
+export function extractCitationIndexes(answer: string): number[] {
   const seen = new Set<number>();
-  const ordered: number[] = [];
-  let match: RegExpExecArray | null;
-
-  while ((match = citationRegex.exec(answer)) !== null) {
+  for (const match of answer.matchAll(/\[source:(\d+)\]/gi)) {
     const idx = Number.parseInt(match[1], 10);
-    if (Number.isNaN(idx) || seen.has(idx)) continue;
-    seen.add(idx);
-    ordered.push(idx);
+    if (!Number.isNaN(idx)) seen.add(idx);
   }
-
-  return ordered;
+  return [...seen];
 }
 
+// Exact match only. "I don't know the date, but ... [source:1]" is a real answer, not a refusal.
 function isNoContextAnswer(answer: string): boolean {
-  const normalized = answer.trim().toLowerCase();
-  if (!normalized) return true;
-  if (normalized === NO_CONTEXT_FALLBACK.toLowerCase()) return true;
-  return normalized.startsWith("i don't know");
+  const normalized = answer.trim().toLowerCase().replace(/[.!\s]+$/, "");
+  return normalized === "" || normalized === NO_CONTEXT_FALLBACK.toLowerCase().replace(/[.!\s]+$/, "");
 }
 
-function buildSources(contexts: RetrievedContext[], answer: string): RAGSource[] {
+function toSource(ctx: RetrievedContext, ref: number): RAGSource {
+  const rawSource = typeof ctx.metadata?.source === "string" ? path.basename(ctx.metadata.source) : undefined;
+  const title = typeof ctx.metadata?.title === "string" ? ctx.metadata.title : rawSource ?? `source:${ref}`;
+  return {
+    ref,
+    id: rawSource ?? ctx.id ?? `${ref}`,
+    title,
+    ...(typeof ctx.metadata?.page === "number" ? { page: ctx.metadata.page } : {}),
+    snippet: ctx.pageContent.slice(0, 500),
+    ...(typeof ctx.score === "number" ? { score: ctx.score } : {}),
+  };
+}
+
+// Citation markers that point at no retrieved passage are ignored, never trusted.
+export function buildSources(contexts: RetrievedContext[], answer: string): RAGSource[] {
   if (isNoContextAnswer(answer)) {
     return [];
   }
-
-  const citationIndexes = extractCitationIndexes(answer);
-  const indexesToUse =
-    citationIndexes.length > 0
-      ? citationIndexes
-      : contexts.map((_, idx) => idx).slice(0, 3);
-  const sources: RAGSource[] = [];
-  for (const idx of indexesToUse) {
-    const ctx = contexts[idx];
-    if (!ctx) continue;
-    const rawSourceName =
-      typeof ctx.metadata?.source === "string" ? (ctx.metadata.source as string) : undefined;
-    const sourceName = rawSourceName ? path.basename(rawSourceName) : undefined;
-    const sourceTitle =
-      typeof ctx.metadata?.title === "string" ? (ctx.metadata.title as string) : sourceName;
-    const sourceId =
-      sourceName ??
-      (typeof ctx.metadata?.id === "string" ? (ctx.metadata.id as string) : `${idx}`);
-    sources.push({
-      ref: idx,
-      id: sourceId,
-      title: sourceTitle,
-      snippet: ctx.pageContent.slice(0, 500),
-      metadata: ctx.metadata,
-    });
-  }
-  return sources;
+  return extractCitationIndexes(answer)
+    .filter((idx) => idx < contexts.length)
+    .map((idx) => toSource(contexts[idx], idx));
 }
 
-async function retrieveContexts(
+function finalize(rawAnswer: string, contexts: RetrievedContext[]): RAGResult {
+  const answer = rawAnswer.trim();
+  if (isNoContextAnswer(answer)) return { answer: NO_CONTEXT_FALLBACK, sources: [], status: "no_context" };
+  const sources = buildSources(contexts, answer);
+  return { answer, sources, status: sources.length > 0 ? "answered" : "uncited" };
+}
+
+function minScoreFrom(opts?: AnswerOptions): number | undefined {
+  if (opts?.minScore !== undefined) return opts.minScore;
+  const env = process.env.MIN_RELEVANCE_SCORE;
+  return env ? Number(env) : undefined;
+}
+
+export async function retrieveContexts(
   retriever: RetrieverLike,
   query: string,
-  topK: number
+  opts?: AnswerOptions
 ): Promise<RetrievedContext[]> {
-  const contexts = await retriever.similaritySearch(query, topK);
-  return contexts.map((ctx) => ({
-    id: ctx.id,
-    pageContent: ctx.pageContent,
-    metadata: ctx.metadata,
-  }));
+  const contexts = await retriever.similaritySearch(query, opts?.topK ?? 3);
+  const minScore = minScoreFrom(opts);
+  // Contexts without a score (Chroma) are kept: there is nothing to compare.
+  return contexts
+    .filter((ctx) => minScore === undefined || ctx.score === undefined || ctx.score >= minScore)
+    .map((ctx) => ({ id: ctx.id, pageContent: ctx.pageContent, metadata: ctx.metadata, score: ctx.score }));
 }
 
-function buildModel(streaming = false): ChatOpenAI {
+function buildModel(streaming = false): BaseChatModel {
   return new ChatOpenAI({
     modelName: process.env.OPENAI_MODEL || "gpt-5-nano",
     temperature: 1,
@@ -168,48 +156,39 @@ function buildModel(streaming = false): ChatOpenAI {
 export async function answerQuery(
   retriever: RetrieverLike,
   query: string,
-  opts?: { topK?: number }
+  opts?: AnswerOptions
 ): Promise<RAGResult> {
-  const topK = opts?.topK ?? 3;
-  const contexts = await retrieveContexts(retriever, query, topK);
+  const contexts = await retrieveContexts(retriever, query, opts);
+  // Nothing relevant retrieved: refuse without calling the model.
+  if (contexts.length === 0) return { answer: NO_CONTEXT_FALLBACK, sources: [], status: "no_context" };
 
-  if (contexts.length === 0) {
-    return { answer: NO_CONTEXT_FALLBACK, sources: [] };
-  }
-
-  const model = buildModel(false);
-  const structuredModel = model.withStructuredOutput(structuredAnswerSchema, {
-    name: "RAGAnswer",
-  });
-  const prompt = buildPrompt(query, contexts);
-  const response = await structuredModel.invoke(prompt);
-
-  const answer = (typeof response.answer === "string" ? response.answer.trim() : NO_CONTEXT_FALLBACK) || NO_CONTEXT_FALLBACK;
-  const sources = isNoContextAnswer(answer) ? [] : response.sources;
-
-  return answerSchema.parse({ answer, sources });
+  const model = opts?.model ?? buildModel(false);
+  const message = await model.invoke(buildPrompt(query, contexts));
+  const result = finalize(normalizeModelContent(message.content), contexts);
+  // Drop markers that point at no retrieved passage so readers never see a dead citation.
+  result.answer = result.answer.replace(/\[source:(\d+)\]/gi, (marker, n) =>
+    Number(n) < contexts.length ? marker : ""
+  );
+  return result;
 }
 
 export async function* streamAnswerQuery(
   retriever: RetrieverLike,
   query: string,
-  opts?: { topK?: number }
+  opts?: AnswerOptions
 ): AsyncGenerator<RAGStreamEvent> {
-  const topK = opts?.topK ?? 3;
-  const contexts = await retrieveContexts(retriever, query, topK);
+  const contexts = await retrieveContexts(retriever, query, opts);
 
   if (contexts.length === 0) {
     yield { type: "token", token: NO_CONTEXT_FALLBACK };
-    yield { type: "sources", sources: [] };
+    yield { type: "sources", sources: [], status: "no_context" };
     return;
   }
 
-  const model = buildModel(true);
-  const prompt = buildPrompt(query, contexts);
-  const stream = await model.stream(prompt);
+  const model = opts?.model ?? buildModel(true);
+  const stream = await model.stream(buildPrompt(query, contexts));
 
   let fullAnswer = "";
-
   for await (const chunk of stream) {
     const token = normalizeModelContent((chunk as any).content);
     if (!token) continue;
@@ -217,27 +196,6 @@ export async function* streamAnswerQuery(
     yield { type: "token", token };
   }
 
-  const answerText = fullAnswer.trim() || NO_CONTEXT_FALLBACK;
-  let sources: RAGSource[] = [];
-
-  if (!isNoContextAnswer(answerText)) {
-    try {
-      const parsed = JSON.parse(answerText) as Partial<StructuredAnswer>;
-      if (typeof parsed.answer === "string" && Array.isArray(parsed.sources)) {
-        sources = parsed.sources.map((source) => ({
-          ref: source.ref,
-          id: source.id,
-          title: source.title,
-          snippet: source.snippet,
-          metadata: source.metadata,
-        }));
-      } else {
-        sources = buildSources(contexts, answerText);
-      }
-    } catch {
-      sources = buildSources(contexts, answerText);
-    }
-  }
-
-  yield { type: "sources", sources };
+  const { sources, status } = finalize(fullAnswer, contexts);
+  yield { type: "sources", sources, status };
 }
