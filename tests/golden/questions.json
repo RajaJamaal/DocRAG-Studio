@@ -1,0 +1,219 @@
+{
+  "note": "Synthetic smoke-test set. Written by the same author as the documents, so it overstates accuracy. Re-run on real pilot documents.",
+  "fixtures": [
+    "acme-security-policy.pdf",
+    "acme-vendor-management.md"
+  ],
+  "questions": [
+    {
+      "id": "q01",
+      "question": "Is multi-factor authentication required for administrator accounts?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 1
+      }
+    },
+    {
+      "id": "q02",
+      "question": "What is the minimum password length?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 1
+      }
+    },
+    {
+      "id": "q03",
+      "question": "How often are access rights reviewed?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 1
+      }
+    },
+    {
+      "id": "q04",
+      "question": "How quickly is access removed when someone leaves?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 1
+      }
+    },
+    {
+      "id": "q05",
+      "question": "How is customer data encrypted at rest?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 2
+      }
+    },
+    {
+      "id": "q06",
+      "question": "Which TLS versions protect data in transit?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 2
+      }
+    },
+    {
+      "id": "q07",
+      "question": "How often are encryption keys rotated?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 2
+      }
+    },
+    {
+      "id": "q08",
+      "question": "Are company laptops encrypted?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 2
+      }
+    },
+    {
+      "id": "q09",
+      "question": "How quickly are customers told about a personal data breach?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 3
+      }
+    },
+    {
+      "id": "q10",
+      "question": "How long are backups kept?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 3
+      }
+    },
+    {
+      "id": "q11",
+      "question": "What are the recovery time and recovery point objectives?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 3
+      }
+    },
+    {
+      "id": "q12",
+      "question": "How often is incident response tested?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 3
+      }
+    },
+    {
+      "id": "q13",
+      "question": "Are code changes reviewed before release?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 4
+      }
+    },
+    {
+      "id": "q14",
+      "question": "How often are third-party dependencies scanned?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 4
+      }
+    },
+    {
+      "id": "q15",
+      "question": "Who performs penetration tests, and how often?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 4
+      }
+    },
+    {
+      "id": "q16",
+      "question": "Do staff with production access get background checks?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 5
+      }
+    },
+    {
+      "id": "q17",
+      "question": "When do employees receive security training?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 5
+      }
+    },
+    {
+      "id": "q18",
+      "question": "How are office visitors handled?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-security-policy.pdf",
+        "page": 5
+      }
+    },
+    {
+      "id": "q19",
+      "question": "Do new suppliers complete a security questionnaire?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-vendor-management.md",
+        "page": null
+      }
+    },
+    {
+      "id": "q20",
+      "question": "How much notice do customers get of a new subprocessor?",
+      "answerable": true,
+      "gold": {
+        "source": "acme-vendor-management.md",
+        "page": null
+      }
+    },
+    {
+      "id": "q21",
+      "question": "Do you hold ISO 27001 certification?",
+      "answerable": false,
+      "gold": null
+    },
+    {
+      "id": "q22",
+      "question": "Which cloud provider hosts customer data?",
+      "answerable": false,
+      "gold": null
+    },
+    {
+      "id": "q23",
+      "question": "Do you have cyber insurance, and for how much?",
+      "answerable": false,
+      "gold": null
+    },
+    {
+      "id": "q24",
+      "question": "Is there a bug bounty programme?",
+      "answerable": false,
+      "gold": null
+    },
+    {
+      "id": "q25",
+      "question": "In which country is customer data physically stored?",
+      "answerable": false,
+      "gold": null
+    }
+  ]
+}
