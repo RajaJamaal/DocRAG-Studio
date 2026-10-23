@@ -8,7 +8,9 @@
     "dev:api": "npx nodemon --watch apps/api --watch packages --ext ts,js,json --exec 'NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config apps/api/main.ts'",
     "dev": "echo \"Start frontend and backend separately (see README)\"",
     "test:contracts": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node scripts/test-contracts.ts",
-    "test": "NODE_OPTIONS=\"--loader ts-node/esm\" node --test tests/*.test.ts"
+    "test": "NODE_OPTIONS=\"--loader ts-node/esm\" node --test tests/*.test.ts",
+    "batch": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/batch-answer.ts",
+    "eval:golden": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-golden.ts"
   },
   "dependencies": {
     "@langchain/core": "^0.2.5",
