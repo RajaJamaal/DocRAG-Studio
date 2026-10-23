@@ -4,6 +4,7 @@ Approved 2026-10-11. Estimates are judgement and include time to understand ever
 Order: P0 → P1A → P1B → P3 (MCP) → P2 (AWS). MCP runs before AWS by decision.
 
 ## Open decisions
+- P0 and P1A interviews and user pieces: skipped at the user's request to continue; still open.
 - Weekly hours split (engineering/sales): PENDING. 18/12 if a job is the primary goal, 12/18 if service revenue is.
 - Goal definition and deadline: PENDING.
 - Scope: full plan accepted, about 7 to 10 working days for P0 to P3, AWS after.
@@ -11,8 +12,8 @@ Order: P0 → P1A → P1B → P3 (MCP) → P2 (AWS). MCP runs before AWS by deci
 ## Status
 | Phase | Status | Hours |
 |---|---|---|
-| P0 Safety and test harness | DONE 2026-10-14 (your piece and interview pending) | 9.5 to 12.5 |
-| P1A Trustworthy answers | NOT STARTED | 11 to 15 |
+| P0 Safety and test harness | DONE 2026-10-14 (your piece and interview still pending) | 9.5 to 12.5 |
+| P1A Trustworthy answers | DONE 2026-10-23 (your piece and interview pending) | 11 to 15 |
 | P1B Multi-tenancy | NOT STARTED | 20 to 29 |
 | P3 MCP stdio server | NOT STARTED | 6 to 9 |
 | P2 AWS | NOT STARTED | 24 to 36 |
