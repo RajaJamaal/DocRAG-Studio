@@ -53,6 +53,7 @@ export class PineconeVectorStore implements VectorStoreLike {
             id: match.id,
             pageContent: (match.metadata?.text as string) || "",
             metadata: match.metadata,
+            score: match.score,
         }));
     }
 

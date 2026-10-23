@@ -87,7 +87,7 @@ export class LocalVectorStore implements VectorStoreLike {
         }));
 
         scores.sort((a, b) => b.score - a.score);
-        return scores.slice(0, k).map((s) => s.doc);
+        return scores.slice(0, k).map((s) => ({ ...s.doc, score: s.score }));
     }
 
     async addDocuments(documents: Document[]): Promise<void> {

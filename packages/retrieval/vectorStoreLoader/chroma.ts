@@ -59,6 +59,8 @@ export class ChromaVectorStore implements VectorStoreLike {
         const documents = results.documents[0];
         const metadatas = results.metadatas[0];
 
+        // Chroma returns distances whose scale depends on the collection's space setting,
+        // so no score is reported and the relevance cutoff does not apply to Chroma yet.
         return ids.map((id, i) => ({
             id,
             pageContent: documents?.[i] || "",
