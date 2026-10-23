@@ -12,5 +12,5 @@
     "resolveJsonModule": true,
     "jsx": "react-jsx"
   },
-  "include": ["packages/**/*", "apps/**/*", "types.d.ts"]
+  "include": ["packages/**/*", "apps/**/*", "scripts/**/*", "tests/**/*", "types.d.ts"]
 }
