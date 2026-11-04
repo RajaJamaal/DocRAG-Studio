@@ -29,50 +29,95 @@ function cosineSimilarity(a: number[], b: number[]) {
     return dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
+function unreadable(file: string, err: unknown): Error {
+    const reason = (err as Error).message;
+    const hint = reason.includes("Invalid string length") ? " The file is too large for the local store; use Pinecone." : "";
+    return new Error(
+        `Local vector store ${file} is unreadable: ${reason}.${hint} Refusing to continue, because a write would erase it. Repair or move the file.`
+    );
+}
+
+function parseRows(file: string, content: string): any[] {
+    try {
+        const parsed = JSON.parse(content);
+        if (!Array.isArray(parsed)) throw new Error("expected a JSON list");
+        return parsed;
+    } catch (err) {
+        throw unreadable(file, err);
+    }
+}
+
+// Only "the file does not exist" means empty. Any other failure must stop the caller,
+// because treating it as empty lets the next write replace the whole store.
+async function readOrNull(file: string): Promise<string | null> {
+    try {
+        return await fs.readFile(file, "utf-8");
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw unreadable(file, err);
+    }
+}
+
+async function readStore(): Promise<StoredVector[]> {
+    const content = await readOrNull(VECTOR_STORE_FILE);
+    const rows = content === null ? [] : (parseRows(VECTOR_STORE_FILE, content) as StoredVector[]);
+    if (rows.length > 0) return rows;
+
+    // Older layout: data/vectorstore/docs.json
+    const legacyFile = path.join(VECTOR_STORE_DIR, "docs.json");
+    const legacy = await readOrNull(legacyFile);
+    if (!legacy) return [];
+    return parseRows(legacyFile, legacy).map((r: any) => ({
+        id: r.id ?? r.metadata?.id ?? crypto.randomUUID(),
+        embedding: r.embedding ?? r.vector ?? [],
+        text: r.pageContent ?? r.text ?? "",
+        metadata: r.metadata ?? {},
+    }));
+}
+
+// Write to a temp file, flush it, then rename. A crash leaves the old file or the new one, never half of one.
+async function writeStore(vectors: StoredVector[]): Promise<void> {
+    let json: string;
+    try {
+        json = JSON.stringify(vectors);
+    } catch (err) {
+        if (err instanceof RangeError) {
+            throw new Error(`${vectors.length} chunks is too large for the local store; use Pinecone. Existing data is unchanged.`);
+        }
+        throw err;
+    }
+    await fs.mkdir(path.dirname(VECTOR_STORE_FILE), { recursive: true });
+    const tmp = `${VECTOR_STORE_FILE}.${crypto.randomUUID()}.tmp`;
+    try {
+        const handle = await fs.open(tmp, "wx");
+        try {
+            await handle.writeFile(json);
+            await handle.sync();
+        } finally {
+            await handle.close();
+        }
+        await fs.rename(tmp, VECTOR_STORE_FILE);
+    } catch (err) {
+        await fs.rm(tmp, { force: true });
+        throw err;
+    }
+}
+
+// Serialises writers in this process only. Two processes writing at once can still lose updates.
+let writeQueue: Promise<unknown> = Promise.resolve();
+function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = writeQueue.then(fn, fn);
+    writeQueue = run.catch(() => undefined);
+    return run;
+}
+
 export class LocalVectorStore implements VectorStoreLike {
     private vectors: StoredVector[] = [];
     private initialized = false;
 
     async init() {
         if (this.initialized) return;
-        console.log('[LocalVectorStore] init() entry');
-
-        try {
-            console.log('[LocalVectorStore] attempting to read', VECTOR_STORE_FILE);
-            const content = await fs.readFile(VECTOR_STORE_FILE, "utf-8");
-            const parsed = JSON.parse(content);
-            if (Array.isArray(parsed)) {
-                this.vectors = parsed as StoredVector[];
-            }
-        } catch (err) {
-            console.log('[LocalVectorStore] read fileJson failed:', (err as Error).message);
-        }
-
-        if (this.vectors.length === 0) {
-            try {
-                console.log('[LocalVectorStore] checking dir store', VECTOR_STORE_DIR);
-                const stat = await fs.stat(VECTOR_STORE_DIR).catch(() => null);
-                if (stat) {
-                    const docsFile = path.join(VECTOR_STORE_DIR, "docs.json");
-                    console.log('[LocalVectorStore] reading docs file', docsFile);
-                    const docsContent = await fs.readFile(docsFile, "utf-8").catch(() => "");
-                    if (docsContent) {
-                        const raw = JSON.parse(docsContent);
-                        if (Array.isArray(raw)) {
-                            this.vectors = raw.map((r: any) => ({
-                                id: r.id ?? r.metadata?.id ?? `${Math.random()}`,
-                                embedding: r.embedding ?? r.vector ?? [],
-                                text: r.pageContent ?? r.text ?? "",
-                                metadata: r.metadata ?? {},
-                            }));
-                        }
-                    }
-                }
-            } catch (err) {
-                console.log('[LocalVectorStore] error while reading dir store:', (err as Error).message);
-            }
-        }
-        console.log('[LocalVectorStore] loaded vectors count=', this.vectors.length);
+        this.vectors = await readStore();
         this.initialized = true;
     }
 
@@ -91,24 +136,29 @@ export class LocalVectorStore implements VectorStoreLike {
     }
 
     async addDocuments(documents: Document[]): Promise<void> {
-        await this.init();
-        console.log('[LocalVectorStore] addDocuments', documents.length);
-
-        const newVectors = await Promise.all(
-            documents.map(async (doc) => ({
-                id: crypto.randomUUID(),
-                embedding: (doc.metadata?.embedding as number[]) || await embedQuery(doc.pageContent),
-                text: doc.pageContent,
-                metadata: doc.metadata
-            }))
+        // Embed before taking the lock: it is slow and needs no shared state.
+        const newVectors: StoredVector[] = await Promise.all(
+            documents.map(async (doc) => {
+                const { embedding, ...metadata } = doc.metadata ?? {};
+                return {
+                    id: crypto.randomUUID(),
+                    embedding: (embedding as number[]) || (await embedQuery(doc.pageContent)),
+                    text: doc.pageContent,
+                    metadata,
+                };
+            })
         );
 
-        this.vectors.push(...newVectors);
-
-        // Persist to disk
-        await fs.mkdir(path.dirname(VECTOR_STORE_FILE), { recursive: true });
-        await fs.writeFile(VECTOR_STORE_FILE, JSON.stringify(this.vectors, null, 2));
+        await withWriteLock(async () => {
+            // Re-read under the lock so another writer's chunks are not overwritten.
+            const current = await readStore();
+            current.push(...newVectors);
+            await writeStore(current);
+            this.vectors = current;
+            this.initialized = true;
+        });
     }
+
     async hasDocument(source: string, hash?: string): Promise<boolean> {
         await this.init();
         if (hash) {
