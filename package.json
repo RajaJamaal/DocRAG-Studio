@@ -10,7 +10,8 @@
     "test:contracts": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node scripts/test-contracts.ts",
     "test": "NODE_OPTIONS=\"--loader ts-node/esm\" node --test tests/*.test.ts",
     "batch": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/batch-answer.ts",
-    "eval:golden": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-golden.ts"
+    "eval:golden": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-golden.ts",
+    "eval:scale": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-scale.ts"
   },
   "dependencies": {
     "@langchain/core": "^0.2.5",
