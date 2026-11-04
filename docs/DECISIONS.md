@@ -57,3 +57,27 @@ Why: no licensed documents are needed. The hand-written PDF's cross-reference ta
 Rejected: committing a third-party PDF. Licensing and provenance are unclear. Risk logged: pdf.js 1.10 is from 2018 and strict.
 
 **Limits of the 2026-10-23 result.** 25 questions, 6 chunks, one run at temperature 1, documents and questions by the same author. Treat 100% as a smoke test, not an accuracy claim.
+
+## P1A addendum: scale safety and measurement (2026-11-04)
+
+**Local store refuses to run on an unreadable file.**
+Why: it treated any read failure as empty, so the next write replaced everything. Reproduced with a 580 MB file: 25,000 chunks became 1. After the fix, the same file makes reads and writes fail and stays unchanged.
+Rejected: keeping a backup copy on each write. It doubles disk use and still hides the failure.
+
+**Atomic writes and an in-process write lock that re-reads before writing.**
+Why: separate requests each held their own copy, and simultaneous writes lost data; a test reproduced this before the fix. Temp file plus rename means a crash cannot leave half a file.
+Rejected: a lock file across processes. It adds stale-lock handling for a store meant for small data. Known limit: `npm run ingest` running beside the API can still lose updates.
+
+**Local store stays simple; large data goes to a vector database.**
+Why: it re-reads the whole file on every request, measured at about 2 s per query at 10,000 chunks before this change. Caching would help but is tuning, and it would not change the size ceiling.
+Rejected: rewriting it with streaming and an index, which rebuilds a database.
+
+**Size-based evaluation uses nested stages, with gold documents always in the first stage.**
+Why: nesting embeds each document once, so cost does not multiply. Keeping gold documents in means a stage measures distraction from extra documents, not missing answers.
+Rejected: independent random samples per stage. They cost more, and a question can fail only because its document was left out.
+
+**It always uses a throwaway local store.**
+Why: the Pinecone adapter has no namespace support yet, so a test would pollute the real index. Local search is exact, so accuracy is a best case for Pinecone, and timings do not transfer. Very large corpora hit the local size limit; Pinecone runs wait for P1B namespaces.
+Rejected: writing test data to the live index and deleting it afterwards.
+
+**Measured latency, 2026-11-04.** Three real questions on 6 chunks: search 215 to 279 ms, first token 3.3 to 9.3 s, using gpt-5-nano. Too few to generalise, but the model dominated, so measure before optimising search.
