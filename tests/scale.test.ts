@@ -79,3 +79,17 @@ test("a full run grows the corpus, skips duplicates and survives a bad document"
   assert.ok(stages[1].latest.firstTokenMsP95 >= 0);
   assert.deepEqual(stages[1].byType.policy.questions, 1);
 });
+
+test("several gold documents: all are kept and any one counts", () => {
+  const [parsed] = parseQuestions("question,source\nOne?,gold.txt;other1.txt\n", "csv");
+  assert.deepEqual(parsed.gold, { source: "gold.txt", page: null, alsoSources: ["other1.txt"] });
+  const stage = planStages(listDocuments(docs), [parsed], [0.01])[0];
+  assert.deepEqual(stage.files.map((f: string) => path.basename(f)).sort(), ["gold.txt", "other1.txt"]);
+});
+
+test("the judge grades final-stage answers, and skips refusals", async () => {
+  const { parseVerdict, judgePrompt } = await import("../packages/eval/judge.js");
+  assert.equal(parseVerdict(" Correct.\n"), "correct");
+  assert.throws(() => parseVerdict("maybe"), /unexpected reply/);
+  assert.match(judgePrompt({ id: "a", question: "Q?", answerable: true, gold: null, reference: "R" }, "A"), /<reference>R<\/reference>/);
+});

@@ -6,13 +6,16 @@ export type GoldenQuestion = {
   id: string;
   question: string;
   answerable: boolean;
-  gold: { source: string; page: number | null } | null;
+  // alsoSources: other documents that also contain the answer. Any one counts as a hit.
+  gold: { source: string; page: number | null; alsoSources?: string[] } | null;
+  reference?: string;
 };
 
 export type GoldenRow = {
   id: string;
   answerable: boolean;
   status: AnswerStatus;
+  answer: string;
   hitAt1: boolean;
   hitAt3: boolean;
   hitAt10: boolean;
@@ -28,7 +31,8 @@ export type GoldenRow = {
 
 function matchesGold(source: string | undefined, page: unknown, gold: GoldenQuestion["gold"]): boolean {
   if (!gold || !source) return false;
-  return path.basename(source) === gold.source && (gold.page === null || page === gold.page);
+  const name = path.basename(source);
+  return (name === gold.source || !!gold.alsoSources?.includes(name)) && (gold.page === null || page === gold.page);
 }
 
 const rate = (num: number, den: number) => (den === 0 ? null : Number((num / den).toFixed(3)));
@@ -55,13 +59,16 @@ async function timedAnswer(retriever: RetrieverLike, question: string, opts?: An
   const start = performance.now();
   let firstTokenMs: number | undefined;
   let sources: RAGSource[] = [];
+  let answer = "";
   let status: AnswerStatus = "uncited";
   for await (const event of streamAnswerQuery(retriever, question, opts)) {
-    if (event.type === "token") firstTokenMs ??= performance.now() - start;
-    else ({ sources, status } = event);
+    if (event.type === "token") {
+      firstTokenMs ??= performance.now() - start;
+      answer += event.token;
+    } else ({ sources, status } = event);
   }
   const totalMs = performance.now() - start;
-  return { sources, status, firstTokenMs: firstTokenMs ?? totalMs, totalMs };
+  return { answer, sources, status, firstTokenMs: firstTokenMs ?? totalMs, totalMs };
 }
 
 export async function evaluateGolden(questions: GoldenQuestion[], retriever: RetrieverLike, opts?: AnswerOptions) {
@@ -78,6 +85,7 @@ export async function evaluateGolden(questions: GoldenQuestion[], retriever: Ret
       id: q.id,
       answerable: q.answerable,
       status: result.status,
+      answer: result.answer,
       hitAt1: retrieved.slice(0, 1).some(hit),
       hitAt3: retrieved.slice(0, 3).some(hit),
       hitAt10: retrieved.some(hit),

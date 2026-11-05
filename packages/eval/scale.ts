@@ -7,7 +7,7 @@ import { generateEmbeddings } from "../ingestion/embeddings.js";
 import { storeEmbeddings } from "../ingestion/store.js";
 import { parseCsv } from "../batch/csv.js";
 import { ALLOWED_UPLOAD_EXTENSIONS } from "../config/index.js";
-import { evaluateGolden, type GoldenQuestion } from "./golden.js";
+import { evaluateGolden, wilsonLower, type GoldenQuestion } from "./golden.js";
 import type { AnswerOptions } from "../retrieval/ragChain.js";
 import type { RetrieverLike } from "../retrieval/vectorStoreLoader/index.js";
 
@@ -25,13 +25,16 @@ export function parseQuestions(text: string, format: "csv" | "json"): ScaleQuest
   return rows
     .filter((row) => at(row, "question"))
     .map((row, i) => {
-      const source = at(row, "source");
+      // Several documents can hold the answer: "a.pdf;b.pdf"
+      const [source, ...alsoSources] = at(row, "source").split(";").map((s) => s.trim()).filter(Boolean);
       const page = at(row, "page");
       return {
         id: at(row, "id") || `q${i + 1}`,
         question: at(row, "question"),
-        answerable: source !== "",
-        gold: source ? { source, page: page ? Number(page) : null } : null,
+        answerable: !!source,
+        gold: source
+          ? { source, page: page ? Number(page) : null, ...(alsoSources.length ? { alsoSources } : {}) }
+          : null,
         ...(at(row, "type") ? { type: at(row, "type") } : {}),
       };
     });
@@ -57,7 +60,7 @@ function seededOrder(items: string[], seed: string): string[] {
 // Documents holding gold answers are always in the first stage, otherwise a smaller
 // stage would fail a question just because its answer was left out.
 export function planStages(files: string[], questions: ScaleQuestion[], fractions: number[], seed = "docrag") {
-  const goldNames = new Set(questions.flatMap((q) => (q.gold ? [q.gold.source] : [])));
+  const goldNames = new Set(questions.flatMap((q) => (q.gold ? [q.gold.source, ...(q.gold.alsoSources ?? [])] : [])));
   const known = new Set(files.map((f) => path.basename(f)));
   const missing = [...goldNames].filter((n) => !known.has(n));
   if (missing.length > 0) throw new Error(`Gold documents not found: ${missing.join(", ")}`);
@@ -102,6 +105,21 @@ const spread = (values: Array<number | null>) => {
   return known.length ? { min: Math.min(...known), max: Math.max(...known) } : null;
 };
 
+export type Verdict = "correct" | "partial" | "wrong";
+
+async function judgeRows(rows: any[], questions: ScaleQuestion[], judge: NonNullable<Parameters<typeof runScaleEval>[0]["judge"]>) {
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const counts: Record<Verdict, number> = { correct: 0, partial: 0, wrong: 0 };
+  for (const row of rows) {
+    const question = byId.get(row.id)!;
+    if (!question.reference || row.status === "no_context") continue;
+    row.verdict = await judge(question, row.answer);
+    counts[row.verdict as Verdict]++;
+  }
+  const graded = counts.correct + counts.partial + counts.wrong;
+  return { graded, ...counts, correctRate: graded ? Number((counts.correct / graded).toFixed(3)) : null, correctLowerBound: wilsonLower(counts.correct, graded) };
+}
+
 export async function runScaleEval(args: {
   files: string[];
   questions: ScaleQuestion[];
@@ -110,6 +128,8 @@ export async function runScaleEval(args: {
   retriever: () => Promise<RetrieverLike>;
   answerOptions?: AnswerOptions;
   onStage?: (report: any) => void;
+  // Grades answers against reference answers in the final stage's last run.
+  judge?: (question: ScaleQuestion, answer: string) => Promise<Verdict>;
 }) {
   const reports: any[] = [];
   const seen = new Set<string>();
@@ -127,7 +147,9 @@ export async function runScaleEval(args: {
     failed.push(...stats.failed);
 
     // A gold document that failed to parse makes its questions meaningless, so stop and say so.
-    const lostGold = args.questions.filter((q) => q.gold && unusable(q.gold.source));
+    const lostGold = args.questions.filter(
+      (q) => q.gold && [q.gold.source, ...(q.gold.alsoSources ?? [])].every(unusable)
+    );
     if (lostGold.length > 0) {
       throw new Error(`Gold documents failed to ingest: ${[...new Set(lostGold.map((q) => q.gold!.source))].join(", ")}. ${failed.map((f) => f.reason).join(" ")}`);
     }
@@ -165,5 +187,7 @@ export async function runScaleEval(args: {
     reports.push(report);
     args.onStage?.(report);
   }
+  const last = reports.at(-1);
+  if (args.judge && last) last.judged = await judgeRows(last.rows, args.questions, args.judge);
   return { stages: reports, failedDocuments: failed };
 }

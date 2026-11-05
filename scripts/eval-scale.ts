@@ -1,7 +1,8 @@
 // How does accuracy change as the corpus grows?
 //   npm run eval:scale -- --docs ./my-docs --questions questions.csv                 (plan only, no cost)
 //   npm run eval:scale -- --docs ./my-docs --questions questions.csv --run           (paid OpenAI calls)
-// Options: --fractions 0.1,0.5,1  --runs 2  --out docs/eval/scale.json
+// Options: --fractions 0.1,0.5,1  --runs 2  --out docs/eval/scale.json  --judge  --keep-store <empty folder>
+// --judge grades final-stage answers against each question's "reference" answer, using another model.
 // Always uses a throwaway local store, so it never touches your Pinecone index.
 // Search is exact, so accuracy here is a best case for Pinecone, and timings do not transfer to it.
 import fs from "fs";
@@ -17,6 +18,8 @@ const { values } = parseArgs({
     runs: { type: "string", default: "2" },
     out: { type: "string" },
     run: { type: "boolean", default: false },
+    judge: { type: "boolean", default: false },
+    "keep-store": { type: "string" },
   },
 });
 if (!values.docs || !values.questions) {
@@ -33,12 +36,19 @@ if (fractions.some((f) => !(f > 0 && f <= 1)) || !(runs >= 1)) {
   process.exit(1);
 }
 
-process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "docrag-scale-"));
+const keepStore = values["keep-store"] ? path.resolve(values["keep-store"]) : undefined;
+if (keepStore && fs.existsSync(path.join(keepStore, "vectorstore.json"))) {
+  console.error(`${keepStore} already holds a store. Choose an empty folder.`);
+  process.exit(1);
+}
+process.env.DATA_DIR = keepStore ?? fs.mkdtempSync(path.join(os.tmpdir(), "docrag-scale-"));
 process.env.VECTOR_STORE_PROVIDER = "local";
 process.env.EMBEDDINGS_PROVIDER = process.env.EMBEDDINGS_PROVIDER === "fake" ? "fake" : "openai";
 
 const { listDocuments, parseQuestions, planStages, runScaleEval } = await import("../packages/eval/scale.js");
 const { loadVectorStore } = await import("../packages/retrieval/vectorStoreLoader/index.js");
+const { modelSettings } = await import("../packages/retrieval/ragChain.js");
+const { openAIJudge } = await import("../packages/eval/judge.js");
 
 const files = listDocuments(docsDir);
 const format = questionsPath.endsWith(".json") ? "json" : "csv";
@@ -51,7 +61,7 @@ console.log(`Stages: ${stages.map((s) => `${s.files.length} docs`).join(", ")}. 
 console.log(`Model calls: up to ${stages.length * runs * questions.length}. Every document is embedded once.`);
 
 if (!values.run) {
-  fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
+  if (!keepStore) fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
   console.log("Plan only. Add --run to execute. This makes paid OpenAI calls.");
   process.exit(0);
 }
@@ -70,6 +80,7 @@ const result = await runScaleEval({
   fractions,
   runs,
   retriever: loadVectorStore,
+  ...(values.judge ? { judge: openAIJudge() } : {}),
   onStage: (r: any) =>
     print(
       `${r.documents} docs, ${r.chunks} chunks: top-3 ${pct(r.latest.retrievalHitAt3)}, top-10 ${pct(r.latest.retrievalHitAt10)}, ` +
@@ -85,6 +96,7 @@ if (result.failedDocuments.length > 0) {
 }
 const out = values.out ?? path.join("docs", "eval", `scale-${new Date().toISOString().slice(0, 10)}.json`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-5-nano", ...result }, null, 2));
+const { modelName, temperature, modelKwargs } = modelSettings() as any;
+fs.writeFileSync(out, JSON.stringify({ model: modelName, temperature, modelKwargs, ...result }, null, 2));
 console.log(`Wrote ${out}`);
-fs.rmSync(process.env.DATA_DIR!, { recursive: true, force: true });
+if (!keepStore) fs.rmSync(process.env.DATA_DIR!, { recursive: true, force: true });
