@@ -67,3 +67,15 @@ test("reasoning effort is only sent when configured", async () => {
   assert.deepEqual((modelSettings({ OPENAI_REASONING_EFFORT: "minimal" }) as any).modelKwargs, { reasoning_effort: "minimal" });
   assert.equal(modelSettings({ OPENAI_TEMPERATURE: "0" }).temperature, 0);
 });
+
+test("refusals are recognised in the forms models actually write", async () => {
+  const { isNoContextAnswer } = await import("../packages/retrieval/ragChain.js");
+  for (const reply of [
+    "I don't know, Please provide context!",
+    "- I don't know, Please provide context!",
+    "I don\u2019t know. Please provide context!",
+    "- I don't know. Please provide context! [source:1]",
+    "",
+  ]) assert.equal(isNoContextAnswer(reply), true, reply);
+  assert.equal(isNoContextAnswer("I don't know the date, but backups are kept 35 days [source:1]."), false);
+});

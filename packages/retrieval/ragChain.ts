@@ -70,7 +70,8 @@ export function buildPrompt(query: string, contexts: RetrievedContext[]): string
 Rules:
 - End every sentence that states a fact with the marker of the passage that supports it, for example [source:0]. Use several markers if several passages support it.
 - Only use markers for passages listed below.
-- If the passages do not contain the answer, reply with exactly: ${NO_CONTEXT_FALLBACK}
+${process.env.RAG_PROMPT === "v2" ? `- Use everything in the passages that helps, including every step they give. If they cover only part of the question, give that part and say what is missing.
+- Reply with exactly this only if no passage helps at all: ${NO_CONTEXT_FALLBACK}` : `- If the passages do not contain the answer, reply with exactly: ${NO_CONTEXT_FALLBACK}`}
 - Do not use outside knowledge.
 - Use clean Markdown. Prefer short bullet points for multi-part answers.
 
@@ -90,10 +91,13 @@ export function extractCitationIndexes(answer: string): number[] {
   return [...seen];
 }
 
-// Exact match only. "I don't know the date, but ... [source:1]" is a real answer, not a refusal.
-function isNoContextAnswer(answer: string): boolean {
-  const normalized = answer.trim().toLowerCase().replace(/[.!\s]+$/, "");
-  return normalized === "" || normalized === NO_CONTEXT_FALLBACK.toLowerCase().replace(/[.!\s]+$/, "");
+const lettersOnly = (text: string) => text.replace(/\[source:\d+\]/gi, "").toLowerCase().replace(/[^a-z]/g, "");
+
+// The whole reply must be the refusal, ignoring bullets, punctuation, curly quotes and markers.
+// "I don't know the date, but ... [source:1]" is a real answer, not a refusal.
+export function isNoContextAnswer(answer: string): boolean {
+  const letters = lettersOnly(answer);
+  return letters === "" || letters === lettersOnly(NO_CONTEXT_FALLBACK);
 }
 
 function toSource(ctx: RetrievedContext, ref: number): RAGSource {
