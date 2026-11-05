@@ -6,16 +6,23 @@ import { embedQuery } from "./embeddings.js";
 export class PineconeVectorStore implements VectorStoreLike {
     private client: Pinecone;
     private indexName: string;
+    private namespace?: string;
 
     constructor() {
         const apiKey = process.env.PINECONE_API_KEY;
         if (!apiKey) throw new Error("PINECONE_API_KEY is not set");
         this.client = new Pinecone({ apiKey });
         this.indexName = process.env.PINECONE_INDEX || "docrag-studio-index";
+        this.namespace = process.env.PINECONE_NAMESPACE || undefined;
+    }
+
+    private index() {
+        const index = this.client.index(this.indexName);
+        return this.namespace ? index.namespace(this.namespace) : index;
     }
 
     async hasDocument(source: string, hash?: string): Promise<boolean> {
-        const index = this.client.index(this.indexName);
+        const index = this.index();
 
         // 1. Check by Hash (if provided) - Strongest check
         if (hash) {
@@ -41,7 +48,7 @@ export class PineconeVectorStore implements VectorStoreLike {
 
     async similaritySearch(query: string, k = 3): Promise<DocumentLike[]> {
         const vector = await embedQuery(query);
-        const index = this.client.index(this.indexName);
+        const index = this.index();
 
         const results = await index.query({
             vector,
@@ -58,7 +65,7 @@ export class PineconeVectorStore implements VectorStoreLike {
     }
 
     async addDocuments(documents: Document[]): Promise<void> {
-        const index = this.client.index(this.indexName);
+        const index = this.index();
 
         // We need to embed the documents first
         // Since we don't have a batch embed function exposed in embeddings.ts yet, we loop

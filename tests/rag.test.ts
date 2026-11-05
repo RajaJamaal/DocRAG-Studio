@@ -60,3 +60,10 @@ test("streaming yields tokens, then sources with a status", async () => {
   assert.equal(last.status, "answered");
   assert.deepEqual(last.sources.map((s: any) => s.page), [3]);
 });
+
+test("reasoning effort is only sent when configured", async () => {
+  const { modelSettings } = await import("../packages/retrieval/ragChain.js");
+  assert.equal("modelKwargs" in modelSettings({}), false);
+  assert.deepEqual((modelSettings({ OPENAI_REASONING_EFFORT: "minimal" }) as any).modelKwargs, { reasoning_effort: "minimal" });
+  assert.equal(modelSettings({ OPENAI_TEMPERATURE: "0" }).temperature, 0);
+});

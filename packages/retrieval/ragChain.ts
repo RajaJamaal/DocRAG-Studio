@@ -145,12 +145,18 @@ export async function retrieveContexts(
     .map((ctx) => ({ id: ctx.id, pageContent: ctx.pageContent, metadata: ctx.metadata, score: ctx.score }));
 }
 
+// Reasoning models think before the first token, which dominates response time.
+export function modelSettings(env: Record<string, string | undefined> = process.env) {
+  const effort = env.OPENAI_REASONING_EFFORT;
+  return {
+    modelName: env.OPENAI_MODEL || "gpt-5-nano",
+    temperature: env.OPENAI_TEMPERATURE ? Number(env.OPENAI_TEMPERATURE) : 1,
+    ...(effort ? { modelKwargs: { reasoning_effort: effort } } : {}),
+  };
+}
+
 function buildModel(streaming = false): BaseChatModel {
-  return new ChatOpenAI({
-    modelName: process.env.OPENAI_MODEL || "gpt-5-nano",
-    temperature: 1,
-    streaming,
-  });
+  return new ChatOpenAI({ ...modelSettings(), streaming });
 }
 
 export async function answerQuery(
