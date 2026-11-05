@@ -60,3 +60,23 @@ test("percentile uses the nearest rank", () => {
   assert.equal(percentile([1, 2, 3, 4], 95), 4);
   assert.equal(percentile([], 50), null);
 });
+
+test("a failed API call becomes an error row and the run continues", async () => {
+  const flaky = {
+    similaritySearch: async (q: string) => {
+      if (q === "boom?") throw new Error("rate limited");
+      return docs[q];
+    },
+  };
+  const { rows, summary } = await evaluateGolden(
+    [
+      { id: "x", question: "boom?", answerable: true, gold: { source: "p.pdf", page: 1 } },
+      { id: "a", question: "mfa?", answerable: true, gold: { source: "p.pdf", page: 1 } },
+    ],
+    flaky,
+    { model: model as any }
+  );
+  assert.deepEqual(rows.map((r) => r.status), ["error", "answered"]);
+  assert.equal(summary.errors, 1);
+  assert.equal(summary.answeredWithCorrectCitation, 0.5);
+});

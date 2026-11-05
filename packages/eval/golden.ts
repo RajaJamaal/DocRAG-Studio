@@ -14,7 +14,7 @@ export type GoldenQuestion = {
 export type GoldenRow = {
   id: string;
   answerable: boolean;
-  status: AnswerStatus;
+  status: AnswerStatus | "error";
   answer: string;
   hitAt1: boolean;
   hitAt3: boolean;
@@ -75,11 +75,24 @@ export async function evaluateGolden(questions: GoldenQuestion[], retriever: Ret
   const rows: GoldenRow[] = [];
   for (const q of questions) {
     // Retrieval is measured without the cutoff, so raw scores can be used to calibrate it.
-    const searchStart = performance.now();
-    const retrieved: DocumentLike[] = await retriever.similaritySearch(q.question, 10);
-    const searchMs = performance.now() - searchStart;
+    // One failed API call is recorded as a wrong row. It must not abort a long paid run.
+    let retrieved: DocumentLike[];
+    let searchMs: number;
+    let result: Awaited<ReturnType<typeof timedAnswer>>;
+    try {
+      const searchStart = performance.now();
+      retrieved = await retriever.similaritySearch(q.question, 10);
+      searchMs = performance.now() - searchStart;
+      result = await timedAnswer(retriever, q.question, opts);
+    } catch (err) {
+      rows.push({
+        id: q.id, answerable: q.answerable, status: "error", answer: (err as Error).message,
+        hitAt1: false, hitAt3: false, hitAt10: false, citedCorrect: 0, citedTotal: 0, correct: false,
+        searchMs: 0, firstTokenMs: 0, totalMs: 0,
+      });
+      continue;
+    }
     const hit = (d: DocumentLike) => matchesGold(d.metadata?.source, d.metadata?.page, q.gold);
-    const result = await timedAnswer(retriever, q.question, opts);
     const citedCorrect = result.sources.filter((s) => matchesGold(s.id, s.page, q.gold)).length;
     rows.push({
       id: q.id,
@@ -99,6 +112,7 @@ export async function evaluateGolden(questions: GoldenQuestion[], retriever: Ret
     });
   }
 
+  const timed = rows.filter((r) => r.status !== "error");
   const ans = rows.filter((r) => r.answerable);
   const unans = rows.filter((r) => !r.answerable);
   const scores = (rs: GoldenRow[]) => rs.map((r) => r.topScore).filter((s): s is number => typeof s === "number");
@@ -121,16 +135,17 @@ export async function evaluateGolden(questions: GoldenQuestion[], retriever: Ret
     answeredWithCorrectCitationLowerBound: wilsonLower(ans.filter((r) => r.correct).length, ans.length),
     falseRefusals: ans.filter((r) => r.status === "no_context").length,
     uncited: rows.filter((r) => r.status === "uncited").length,
+    errors: rows.filter((r) => r.status === "error").length,
     correctRefusals: rate(unans.filter((r) => r.correct).length, unans.length),
     correctRefusalsLowerBound: wilsonLower(unans.filter((r) => r.correct).length, unans.length),
     lowestAnswerableTopScore: minAns,
     highestUnanswerableTopScore: maxUnans,
-    searchMsP50: percentile(rows.map((r) => r.searchMs), 50),
-    searchMsP95: percentile(rows.map((r) => r.searchMs), 95),
-    firstTokenMsP50: percentile(rows.map((r) => r.firstTokenMs), 50),
-    firstTokenMsP95: percentile(rows.map((r) => r.firstTokenMs), 95),
-    totalMsP50: percentile(rows.map((r) => r.totalMs), 50),
-    totalMsP95: percentile(rows.map((r) => r.totalMs), 95),
+    searchMsP50: percentile(timed.map((r) => r.searchMs), 50),
+    searchMsP95: percentile(timed.map((r) => r.searchMs), 95),
+    firstTokenMsP50: percentile(timed.map((r) => r.firstTokenMs), 50),
+    firstTokenMsP95: percentile(timed.map((r) => r.firstTokenMs), 95),
+    totalMsP50: percentile(timed.map((r) => r.totalMs), 50),
+    totalMsP95: percentile(timed.map((r) => r.totalMs), 95),
     // Only a suggestion: a cutoff helps only if the two score ranges do not overlap.
     suggestedMinScore:
       minAns !== undefined && maxUnans !== undefined && minAns > maxUnans

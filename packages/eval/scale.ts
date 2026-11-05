@@ -107,17 +107,22 @@ const spread = (values: Array<number | null>) => {
 
 export type Verdict = "correct" | "partial" | "wrong";
 
-async function judgeRows(rows: any[], questions: ScaleQuestion[], judge: NonNullable<Parameters<typeof runScaleEval>[0]["judge"]>) {
+export async function judgeRows(rows: any[], questions: ScaleQuestion[], judge: NonNullable<Parameters<typeof runScaleEval>[0]["judge"]>) {
   const byId = new Map(questions.map((q) => [q.id, q]));
   const counts: Record<Verdict, number> = { correct: 0, partial: 0, wrong: 0 };
+  let ungraded = 0;
   for (const row of rows) {
     const question = byId.get(row.id)!;
-    if (!question.reference || row.status === "no_context") continue;
-    row.verdict = await judge(question, row.answer);
-    counts[row.verdict as Verdict]++;
+    if (!question.reference || row.status === "no_context" || row.status === "error") continue;
+    try {
+      row.verdict = await judge(question, row.answer);
+      counts[row.verdict as Verdict]++;
+    } catch {
+      ungraded++;
+    }
   }
   const graded = counts.correct + counts.partial + counts.wrong;
-  return { graded, ...counts, correctRate: graded ? Number((counts.correct / graded).toFixed(3)) : null, correctLowerBound: wilsonLower(counts.correct, graded) };
+  return { graded, ungraded, ...counts, correctRate: graded ? Number((counts.correct / graded).toFixed(3)) : null, correctLowerBound: wilsonLower(counts.correct, graded) };
 }
 
 export async function runScaleEval(args: {

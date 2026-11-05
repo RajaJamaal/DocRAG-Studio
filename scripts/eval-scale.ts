@@ -73,6 +73,11 @@ if (process.env.EMBEDDINGS_PROVIDER === "openai" && !process.env.OPENAI_API_KEY)
 // Pipeline logs would bury the results.
 const print = console.log;
 console.log = () => {};
+const out = values.out ?? path.join("docs", "eval", `scale-${new Date().toISOString().slice(0, 10)}.json`);
+fs.mkdirSync(path.dirname(out), { recursive: true });
+const { modelName, temperature, modelKwargs } = modelSettings() as any;
+const save = (body: object) => fs.writeFileSync(out, JSON.stringify({ model: modelName, temperature, modelKwargs, ...body }, null, 2));
+const finished: any[] = [];
 const pct = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 100)}%`);
 const result = await runScaleEval({
   files,
@@ -81,12 +86,16 @@ const result = await runScaleEval({
   runs,
   retriever: loadVectorStore,
   ...(values.judge ? { judge: openAIJudge() } : {}),
-  onStage: (r: any) =>
+  onStage: (r: any) => {
+    // Saved after every stage, so an interrupted run keeps what it paid for.
+    finished.push(r);
+    save({ partial: true, stages: finished });
     print(
       `${r.documents} docs, ${r.chunks} chunks: top-3 ${pct(r.latest.retrievalHitAt3)}, top-10 ${pct(r.latest.retrievalHitAt10)}, ` +
         `correct citation ${pct(r.latest.answeredWithCorrectCitation)} (at least ${pct(r.latest.answeredWithCorrectCitationLowerBound)}), ` +
         `refusals ${pct(r.latest.correctRefusals)}, first token p95 ${Math.round(r.latest.firstTokenMsP95)} ms`
-    ),
+    );
+  },
 });
 console.log = print;
 
@@ -94,9 +103,6 @@ if (result.failedDocuments.length > 0) {
   console.log(`${result.failedDocuments.length} documents failed to ingest:`);
   for (const f of result.failedDocuments) console.log(`  ${f.name}: ${f.reason}`);
 }
-const out = values.out ?? path.join("docs", "eval", `scale-${new Date().toISOString().slice(0, 10)}.json`);
-fs.mkdirSync(path.dirname(out), { recursive: true });
-const { modelName, temperature, modelKwargs } = modelSettings() as any;
-fs.writeFileSync(out, JSON.stringify({ model: modelName, temperature, modelKwargs, ...result }, null, 2));
+save(result);
 console.log(`Wrote ${out}`);
 if (!keepStore) fs.rmSync(process.env.DATA_DIR!, { recursive: true, force: true });
