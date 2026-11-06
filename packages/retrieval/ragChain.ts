@@ -3,6 +3,7 @@ import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import path from "path";
 import type { RetrieverLike } from "./vectorStoreLoader/index.js";
 
+const DEFAULT_TOP_K = 3;
 export const NO_CONTEXT_FALLBACK = "I don't know, Please provide context!";
 
 // Sources are built only from retrieved chunks, never from text the model wrote.
@@ -141,7 +142,8 @@ export async function retrieveContexts(
   query: string,
   opts?: AnswerOptions
 ): Promise<RetrievedContext[]> {
-  const contexts = await retriever.similaritySearch(query, opts?.topK ?? 3);
+  const topK = opts?.topK ?? (Number(process.env.RAG_TOP_K) || DEFAULT_TOP_K);
+  const contexts = await retriever.similaritySearch(query, topK);
   const minScore = minScoreFrom(opts);
   // Contexts without a score (Chroma) are kept: there is nothing to compare.
   return contexts

@@ -74,7 +74,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const retriever = await loadVectorStore();
     console.log('[route:query-stream] loadVectorStore() resolved');
 
-    const stream = streamAnswerQuery(retriever, q, { topK: 3 });
+    const stream = streamAnswerQuery(retriever, q);
 
     for await (const event of stream) {
       if (event.type === "token") {

@@ -69,7 +69,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.log('[route:query] vector store loaded');
 
     console.log('[route:query] calling answerQuery');
-    const result = await answerQuery(retriever, q, { topK: 3 });
+    const result = await answerQuery(retriever, q);
     console.log('[route:query] answerQuery returned');
 
     res.statusCode = 200;
