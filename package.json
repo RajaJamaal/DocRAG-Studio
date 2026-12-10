@@ -12,7 +12,8 @@
     "batch": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/batch-answer.ts",
     "eval:golden": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-golden.ts",
     "eval:scale": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-scale.ts",
-    "eval:pinecone": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-pinecone.ts"
+    "eval:pinecone": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/eval-pinecone.ts",
+    "tenant": "NODE_OPTIONS=\"--loader ts-node/esm\" ts-node -r dotenv/config scripts/tenant.ts"
   },
   "dependencies": {
     "@langchain/core": "^0.2.5",
