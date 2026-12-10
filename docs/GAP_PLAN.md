@@ -15,6 +15,7 @@ Order: P0 → P1A → P1B → P3 (MCP) → P2 (AWS). MCP runs before AWS by deci
 | P0 Safety and test harness | DONE 2026-10-14 (your piece and interview still pending) | 9.5 to 12.5 |
 | P1A Trustworthy answers | DONE 2026-10-23 (your piece and interview pending) | 11 to 15 |
 | P1A addendum: store safety, size-based eval | DONE 2026-11-04 |
+| P1A addendum 2: real-world eval, speed, failure handling, UI trust | DONE 2026-12-10 (two held-back runs blocked on OpenAI credits) |
 | P1B Multi-tenancy | NOT STARTED | 20 to 29 |
 | P3 MCP stdio server | NOT STARTED | 6 to 9 |
 | P2 AWS | NOT STARTED | 24 to 36 |

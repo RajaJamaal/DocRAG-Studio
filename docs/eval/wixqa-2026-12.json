@@ -1,0 +1,244 @@
+{
+ "corpus": "WixQA expert-written, MIT licence, Wix.com AI Research. 1,000 help articles, 3,521 chunks. 160 answerable and 40 unanswerable questions; unanswerable made by removing source articles.",
+ "judge": "gpt-4o-mini at temperature 0, grading against the expert reference answer. 8 partial verdicts were read by hand: 7 fair, 1 harsh.",
+ "note": "dev = 100 questions used for choices; test = the other 100, scored once. Pinecone serverless us-east-1, measured from the UK.",
+ "growth_gpt-5.4-nano_top3_local": [
+  {
+   "documents": 300,
+   "chunks": 1367,
+   "hitAt3": 0.906,
+   "hitAt10": 0.963,
+   "answeredWithCorrectCitation": 0.631,
+   "correctRefusals": 0.525,
+   "judged": null
+  },
+  {
+   "documents": 600,
+   "chunks": 2304,
+   "hitAt3": 0.881,
+   "hitAt10": 0.944,
+   "answeredWithCorrectCitation": 0.594,
+   "correctRefusals": 0.475,
+   "judged": null
+  },
+  {
+   "documents": 1000,
+   "chunks": 3521,
+   "hitAt3": 0.869,
+   "hitAt10": 0.925,
+   "answeredWithCorrectCitation": 0.569,
+   "correctRefusals": 0.525,
+   "judged": {
+    "graded": 113,
+    "ungraded": 0,
+    "correct": 45,
+    "partial": 64,
+    "wrong": 4,
+    "correctRate": 0.398,
+    "correctLowerBound": 0.313
+   }
+  }
+ ],
+ "dev": {
+  "mini4o-k3-v1": {
+   "model": "gpt-4o-mini",
+   "effort": null,
+   "topK": 3,
+   "answerable": 80,
+   "correct": 21,
+   "partial": 44,
+   "wrong": 1,
+   "refused": 14,
+   "unanswerableRefused": "11 of 20",
+   "firstWordMs": {
+    "p50": 997,
+    "p95": 1361
+   },
+   "fullAnswerMs": {
+    "p50": 1993,
+    "p95": 3424
+   }
+  },
+  "mini54-k3-v1": {
+   "model": "gpt-5.4-mini",
+   "effort": "none",
+   "topK": 3,
+   "answerable": 80,
+   "correct": 28,
+   "partial": 36,
+   "wrong": 3,
+   "refused": 13,
+   "unanswerableRefused": "10 of 20",
+   "firstWordMs": {
+    "p50": 1135,
+    "p95": 1503
+   },
+   "fullAnswerMs": {
+    "p50": 1723,
+    "p95": 2433
+   }
+  },
+  "mini54-k8-v1": {
+   "model": "gpt-5.4-mini",
+   "effort": "none",
+   "topK": 8,
+   "answerable": 80,
+   "correct": 34,
+   "partial": 36,
+   "wrong": 1,
+   "refused": 9,
+   "unanswerableRefused": "11 of 20",
+   "firstWordMs": {
+    "p50": 990,
+    "p95": 1198
+   },
+   "fullAnswerMs": {
+    "p50": 1318,
+    "p95": 1852
+   }
+  },
+  "nano54-k3-v1": {
+   "model": "gpt-5.4-nano",
+   "effort": "none",
+   "topK": 3,
+   "answerable": 80,
+   "correct": 19,
+   "partial": 36,
+   "wrong": 2,
+   "refused": 23,
+   "unanswerableRefused": "11 of 20",
+   "firstWordMs": {
+    "p50": 924,
+    "p95": 1217
+   },
+   "fullAnswerMs": {
+    "p50": 1741,
+    "p95": 2926
+   }
+  },
+  "nano54-k3-v2": {
+   "model": "gpt-5.4-nano",
+   "effort": "none",
+   "topK": 3,
+   "answerable": 80,
+   "correct": 12,
+   "partial": 58,
+   "wrong": 5,
+   "refused": 5,
+   "unanswerableRefused": "8 of 20",
+   "firstWordMs": {
+    "p50": 931,
+    "p95": 1152
+   },
+   "fullAnswerMs": {
+    "p50": 2254,
+    "p95": 3674
+   }
+  },
+  "nano54-k8-v1": {
+   "model": "gpt-5.4-nano",
+   "effort": "none",
+   "topK": 8,
+   "answerable": 80,
+   "correct": 32,
+   "partial": 29,
+   "wrong": 2,
+   "refused": 17,
+   "unanswerableRefused": "11 of 20",
+   "firstWordMs": {
+    "p50": 951,
+    "p95": 1243
+   },
+   "fullAnswerMs": {
+    "p50": 1789,
+    "p95": 3423
+   }
+  },
+  "nano54-k8-v2": {
+   "model": "gpt-5.4-nano",
+   "effort": "none",
+   "topK": 8,
+   "answerable": 80,
+   "correct": 17,
+   "partial": 49,
+   "wrong": 4,
+   "refused": 10,
+   "unanswerableRefused": "9 of 20",
+   "firstWordMs": {
+    "p50": 914,
+    "p95": 1195
+   },
+   "fullAnswerMs": {
+    "p50": 2158,
+    "p95": 4580
+   }
+  },
+  "nano5min-k3-v1": {
+   "model": "gpt-5-nano",
+   "effort": "minimal",
+   "topK": 3,
+   "answerable": 80,
+   "correct": 24,
+   "partial": 44,
+   "wrong": 6,
+   "refused": 6,
+   "unanswerableRefused": "10 of 20",
+   "firstWordMs": {
+    "p50": 1021,
+    "p95": 1402
+   },
+   "fullAnswerMs": {
+    "p50": 1742,
+    "p95": 2259
+   }
+  },
+  "nano5min-k8-v1": {
+   "model": "gpt-5-nano",
+   "effort": "minimal",
+   "topK": 8,
+   "answerable": 80,
+   "correct": 30,
+   "partial": 44,
+   "wrong": 3,
+   "refused": 3,
+   "unanswerableRefused": "7 of 20",
+   "firstWordMs": {
+    "p50": 1034,
+    "p95": 1308
+   },
+   "fullAnswerMs": {
+    "p50": 2162,
+    "p95": 3135
+   }
+  }
+ },
+ "test": {
+  "gpt-5.4-mini-top8": {
+   "model": "gpt-5.4-mini",
+   "effort": "none",
+   "topK": 8,
+   "answerable": 80,
+   "correct": 27,
+   "partial": 40,
+   "wrong": 2,
+   "refused": 11,
+   "unanswerableRefused": "10 of 20",
+   "firstWordMs": {
+    "p50": 1039,
+    "p95": 1292
+   },
+   "fullAnswerMs": {
+    "p50": 1401,
+    "p95": 1854
+   }
+  },
+  "pending": "gpt-5.4-nano top 8, and the old gpt-5-nano top 3 baseline: blocked because the OpenAI account ran out of credits on 2026-12-10."
+ },
+ "route_first_word_ms": {
+  "gpt-5.4-nano top8": {
+   "p50": 899,
+   "p95": 1134,
+   "under1s": "35 of 40"
+  }
+ }
+}

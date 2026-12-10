@@ -81,3 +81,39 @@ Why: the Pinecone adapter has no namespace support yet, so a test would pollute 
 Rejected: writing test data to the live index and deleting it afterwards.
 
 **Measured latency, 2026-11-04.** Three real questions on 6 chunks: search 215 to 279 ms, first token 3.3 to 9.3 s, using gpt-5-nano. Too few to generalise, but the model dominated, so measure before optimising search.
+
+## Real-world evaluation on WixQA (2026-11-05 to 2026-12-10)
+
+Summary numbers: `docs/eval/wixqa-2026-12.json`. Raw runs stay in the git-ignored `data/samples/wixqa/runs/`.
+
+**Public corpus: WixQA.**
+Why: MIT licence, real help articles, expert-written questions with known source articles and reference answers, and enough documents for a 1,000-document test.
+Rejected: FinanceBench. Its repository states no licence, and 10-K filings are far larger to embed.
+
+**Questions split into tuning and held-back halves.**
+Why: seven setups were compared. Scoring the winner on the same questions would flatter it.
+Rejected: tuning on all 200, which gives no honest final number.
+
+**Expert answers graded by a second model, checked by hand.**
+Why: a correct citation does not prove a correct answer. Of 8 "partial" verdicts read by hand, 7 were fair and 1 harsh, so the scores lean strict.
+Rejected: citation checks alone, which rated far more answers as right than the grader did.
+
+**Default: gpt-5.4-nano, no reasoning step, 8 chunks.**
+Why: gpt-5-nano's default reasoning spent 1,088 of 1,109 output tokens thinking, so the first word took about 10 s. With no reasoning step, gpt-5.4-nano gave the first word in 899 ms typical and 1,134 ms at p95 through the real route, 35 of 40 under a second. Retrieving 8 chunks raised its fully correct answers on the tuning half from 19 to 32 of 80.
+Rejected: gpt-5.4-mini. It scored 34 of 80 on the tuning half, within noise of nano, at about four times the price, with a typical first word just over a second. On the held-back half it got 27 fully correct, 40 partial, 2 wrong and 11 refusals out of 80.
+Rejected: a prompt telling the model to answer partially rather than refuse. It cut false refusals from 23 to 5 but fully correct answers fell from 19 to 12.
+Open: nano's held-back score and the old baseline were not run, because the OpenAI account ran out of credits.
+
+**Deadlines on search and model streams.**
+Why: the OpenAI SDK clears its own timeout when response headers arrive, so a stalled stream would hang a user forever.
+Rejected: relying on the SDK's 10-minute timeout.
+
+**Running out of OpenAI credits fails at once.**
+Why: OpenAI now reports `credit_balance_exhausted`, which LangChain's no-retry check misses, so each call retried with growing waits and looked hung. Verified live: it now fails in about 200 ms with a clear message.
+Rejected: lowering retries alone, which still hides the cause.
+
+**Tried and dropped: one shared Pinecone client.**
+Why: first word 907 ms against 899 ms per-request, within noise. Unproven changes are not kept.
+
+**Web app checked by `next build`, not the root tsc.**
+Why: Next.js 16's Turbopack cannot resolve `./x.js` to `x.ts`, while the root tsc requires `.js`. Each checker now owns its code.
