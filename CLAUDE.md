@@ -26,7 +26,7 @@
 - **UI Styling**: Premium Glassmorphism dark theme using vanilla CSS (`page.css`).
 
 ## Definition of Done
-- **Typescript Check**: Run typescript compiler check.
+- **Typescript Check**: `npx tsc --noEmit -p tsconfig.json` for API, packages, scripts and tests. The web app is checked by `cd apps/web && npx next build`, because Next.js resolves imports differently (no `.js` extensions there).
 - **Tests**: `npm test` must pass. `npm run test:contracts` only checks source text; it does not exercise adapters.
 - **No Hallucinated Imports**: Always double-check imports have correct `.js` extensions for ESM runtime.
 
