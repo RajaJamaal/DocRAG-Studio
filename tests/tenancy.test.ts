@@ -22,6 +22,12 @@ after(() => server.close());
 
 const ALPHA_TEXT = "Alpha backups are retained for 35 days in the alpha vault.";
 const BETA_TEXT = "Beta backups are retained for 90 days in the beta bunker.";
+// Changes the first secret character to a different one. (The last character carries only 4 bits,
+// so overwriting it with a fixed letter sometimes leaves the key unchanged.)
+const tamper = (key: string) => {
+  const i = key.lastIndexOf("_") + 1;
+  return key.slice(0, i) + (key[i] === "A" ? "B" : "A") + key.slice(i + 1);
+};
 const auth = (key?: string, extra: Record<string, string> = {}) => ({ ...(key ? { Authorization: `Bearer ${key}` } : {}), ...extra });
 
 const upload = (key: string | undefined, name: string, body: string, extra = {}) =>
@@ -48,7 +54,7 @@ test("both tenants can upload, and each gets its own folder", async () => {
 });
 
 test("requests without a valid key are rejected", async () => {
-  for (const key of [undefined, "drs_000000000000_" + "x".repeat(43), revoked.key, alpha.key.slice(0, -1) + "A"]) {
+  for (const key of [undefined, "drs_000000000000_" + "x".repeat(43), revoked.key, tamper(alpha.key)]) {
     assert.equal((await ask(key, "backups?")).status, 401);
     assert.equal((await upload(key, "x.txt", "x")).status, 401);
   }
@@ -83,7 +89,11 @@ test("duplicate detection is per tenant, so a 409 never reveals another tenant's
 
 test("API keys are stored only as hashes", () => {
   const stored = fs.readFileSync(path.join(dataDir, "keys.json"), "utf-8");
-  for (const key of [alpha.key, beta.key]) assert.equal(stored.includes(key.split("_")[2]), false);
+  // drs_ + 12 hex + _ = 17 characters; the secret is everything after. It can itself contain "_".
+  for (const key of [alpha.key, beta.key]) {
+    assert.equal(key.slice(17).length, 43);
+    assert.equal(stored.includes(key.slice(17)), false);
+  }
 });
 
 test("tenant ids that could escape a folder or namespace are refused", async () => {
