@@ -91,3 +91,9 @@ test("tenant ids that could escape a folder or namespace are refused", async () 
     await assert.rejects(() => createKey(bad, "t"), /Invalid tenant id/);
   }
 });
+
+test("whoami reports the key's tenant and nothing else", async () => {
+  const res = await fetch(`${base}/whoami`, { headers: auth(alpha.key) });
+  assert.deepEqual(await res.json(), { tenantId: "alpha" });
+  assert.equal((await fetch(`${base}/whoami`)).status, 401);
+});

@@ -31,3 +31,14 @@ test("a foreign origin gets no CORS headers, including on preflight", async () =
   assert.equal(pre.status, 204);
   assert.equal(pre.headers.get("access-control-allow-origin"), null);
 });
+
+test("the web app's keyed POST passes the browser's CORS preflight", async () => {
+  const pre = await fetch(`${base}/api/routes/query-stream`, {
+    method: "OPTIONS",
+    headers: { Origin: "http://localhost:3000", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type" },
+  });
+  assert.equal(pre.headers.get("access-control-allow-origin"), "http://localhost:3000");
+  assert.match(pre.headers.get("access-control-allow-methods") ?? "", /POST/);
+  const allowed = (pre.headers.get("access-control-allow-headers") ?? "").toLowerCase();
+  assert.ok(allowed.includes("authorization") && allowed.includes("content-type"));
+});

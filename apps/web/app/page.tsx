@@ -2,6 +2,8 @@
 import "../tracing";
 import "./page.css";
 import { formatInlineCitations, sourceLabel, statusNote, type AnswerStatus, type Source } from "./citations";
+import { readSse } from "./sse";
+import { loadSavedKeys, saveKeys, type SavedKey } from "./keys";
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001";
@@ -46,6 +48,49 @@ export default function Home() {
   const [statusMessage, setStatusMessage] = useState("");
   const [fileName, setFileName] = useState("");
   const [isDragOver, setIsDragOver] = useState(false);
+  // Each key belongs to one tenant. Switching keys switches tenant; there is no tenant field.
+  const [keys, setKeys] = useState<SavedKey[]>([]);
+  const [activeKey, setActiveKey] = useState(0);
+  const [keyInput, setKeyInput] = useState("");
+  const [keyError, setKeyError] = useState("");
+
+  useEffect(() => {
+    setKeys(loadSavedKeys());
+  }, []);
+
+  const current = keys[activeKey];
+  const authHeaders = (): Record<string, string> => (current ? { Authorization: `Bearer ${current.key}` } : {});
+
+  async function addKey() {
+    const key = keyInput.trim();
+    if (!key) return;
+    setKeyError("");
+    const res = await fetch(`${API_BASE}/api/routes/whoami`, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+    if (!res || !res.ok) {
+      setKeyError(res ? "That key was not accepted." : "Could not reach the API.");
+      return;
+    }
+    const { tenantId } = await res.json();
+    const next = [...keys.filter(k => k.key !== key), { label: tenantId, key }];
+    setKeys(next);
+    saveKeys(next);
+    setActiveKey(next.length - 1);
+    setMessages([]);
+    setKeyInput("");
+  }
+
+  function switchKey(index: number) {
+    setActiveKey(index);
+    setMessages([]); // a conversation belongs to one tenant
+  }
+
+  function removeKey() {
+    const next = keys.filter((_, i) => i !== activeKey);
+    setKeys(next);
+    saveKeys(next);
+    setActiveKey(0);
+    setMessages([]);
+  }
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatHistoryRef = useRef<HTMLDivElement>(null);
@@ -157,6 +202,11 @@ export default function Home() {
 
   async function uploadFile(file: File) {
     if (!file) return;
+    if (!current) {
+      setUploadStatus("error");
+      setStatusMessage("Add an API key first.");
+      return;
+    }
 
     setFileName(file.name);
     setUploadStatus("uploading");
@@ -167,6 +217,7 @@ export default function Home() {
         method: "POST",
         headers: {
           "X-File-Name": file.name,
+          ...authHeaders(),
         },
         body: file,
       });
@@ -215,6 +266,10 @@ export default function Home() {
 
     if (!q.trim()) return;
     if (loading) return;
+    if (!current) {
+      setKeyError("Add an API key to ask questions.");
+      return;
+    }
 
     // Clear input
     if (formRef.current) {
@@ -229,72 +284,43 @@ export default function Home() {
     // Create placeholder for AI response
     setMessages(prev => [...prev, { role: "ai", content: "", pending: true }]);
 
-    const es = new EventSource(`${API_BASE}/api/routes/query-stream?q=${encodeURIComponent(q)}`);
-
-    es.addEventListener("token", (event: MessageEvent) => {
-      const { token } = JSON.parse(event.data);
+    // Updates the streaming answer bubble, which is always the last message.
+    const updateLast = (change: (msg: Message) => Message) =>
       setMessages(prev => {
-        const newMsgs = [...prev];
-        const lastMsgIndex = newMsgs.length - 1;
-        const lastMsg = newMsgs[lastMsgIndex];
-
-        if (lastMsg && lastMsg.role === "ai") {
-          newMsgs[lastMsgIndex] = {
-            ...lastMsg,
-            pending: false,
-            content: lastMsg.content + token
-          };
-        }
-        return newMsgs;
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (last && last.role === "ai") next[next.length - 1] = change(last);
+        return next;
       });
-    });
 
-    es.addEventListener("sources", (event: MessageEvent) => {
-      const { sources, status } = JSON.parse(event.data) as { sources?: Source[]; status?: AnswerStatus };
-
-      if (!Array.isArray(sources)) return;
-
-      setMessages(prev => {
-        const newMsgs = [...prev];
-        const lastMsgIndex = newMsgs.length - 1;
-        const lastMsg = newMsgs[lastMsgIndex];
-
-        if (lastMsg && lastMsg.role === "ai") {
-          newMsgs[lastMsgIndex] = {
-            ...lastMsg,
-            pending: false,
-            content: formatInlineCitations(lastMsg.content, sources),
-            sources,
-            status,
-          };
-        }
-        return newMsgs;
+    try {
+      // POST with fetch, because EventSource cannot send the Authorization header.
+      const res = await fetch(`${API_BASE}/api/routes/query-stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ q }),
       });
-    });
-
-    es.addEventListener("done", () => {
+      if (!res.ok || !res.body) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Request failed (${res.status})`);
+      }
+      for await (const { event, data } of readSse(res.body)) {
+        if (event === "token") {
+          const { token } = JSON.parse(data);
+          updateLast(msg => ({ ...msg, pending: false, content: msg.content + token }));
+        } else if (event === "sources") {
+          const { sources, status } = JSON.parse(data) as { sources?: Source[]; status?: AnswerStatus };
+          if (!Array.isArray(sources)) continue;
+          updateLast(msg => ({ ...msg, pending: false, content: formatInlineCitations(msg.content, sources), sources, status }));
+        } else if (event === "error") {
+          throw new Error(JSON.parse(data).error || "The answer failed");
+        }
+      }
+    } catch (err) {
+      updateLast(msg => ({ ...msg, pending: false, content: msg.content + "\n[Error: " + (err as Error).message + "]" }));
+    } finally {
       setLoading(false);
-      es.close();
-    });
-
-    es.addEventListener("error", (event: MessageEvent) => {
-      setLoading(false);
-      es.close();
-      setMessages(prev => {
-        const newMsgs = [...prev];
-        const lastMsgIndex = newMsgs.length - 1;
-        const lastMsg = newMsgs[lastMsgIndex];
-
-        if (lastMsg && lastMsg.role === "ai") {
-          newMsgs[lastMsgIndex] = {
-            ...lastMsg,
-            pending: false,
-            content: lastMsg.content + "\n[Error: " + (event.data || "Connection failed") + "]"
-          };
-        }
-        return newMsgs;
-      });
-    });
+    }
   }
 
   return (
@@ -308,8 +334,32 @@ export default function Home() {
               <p className="eyebrow">Upload Documents</p>
             </div>
             <div className={`status-pill ${loading ? "busy" : ""}`}>
-              {loading ? "Thinking..." : "System Ready"}
+              {loading ? "Thinking..." : current ? `Tenant: ${current.label}` : "No API key"}
             </div>
+          </div>
+
+          <div className="key-bar">
+            {keys.length > 0 && (
+              <>
+                <label htmlFor="key-select" className="muted">Tenant</label>
+                <select id="key-select" value={activeKey} onChange={e => switchKey(Number(e.target.value))}>
+                  {keys.map((k, i) => (
+                    <option key={k.key} value={i}>{k.label} ({k.key.slice(0, 16)}…)</option>
+                  ))}
+                </select>
+                <button type="button" className="key-button" onClick={removeKey}>Forget</button>
+              </>
+            )}
+            <input
+              type="password"
+              placeholder="Paste an API key (drs_…)"
+              value={keyInput}
+              onChange={e => setKeyInput(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && addKey()}
+              aria-label="API key"
+            />
+            <button type="button" className="key-button" onClick={addKey}>Add key</button>
+            {keyError && <span className="hint error">{keyError}</span>}
           </div>
 
           <div
