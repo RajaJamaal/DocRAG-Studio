@@ -25,7 +25,11 @@ async function main() {
   const chromaStore = await read("packages/retrieval/vectorStoreLoader/chroma.ts");
   const envExample = await read(".env.example");
   const readme = await read("README.md");
-  const sampleDoc = await read("data/sample.txt");
+  // data/ is git-ignored, so a fresh clone has no sample file. Check it only when it exists.
+  const sampleDoc = await read("data/sample.txt").catch((err) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw err;
+  });
   const runIngest = await read("packages/ingestion/runIngest.ts");
 
   // 1) Both API routes use the same RAG chain entrypoint.
@@ -82,7 +86,7 @@ async function main() {
 
   // 4) Runtime defaults/env should match quickstart.
   assert(
-    includes(server, "const port = process.env.PORT ? Number(process.env.PORT) : 3001;"),
+    includes(server, "(process.env.PORT ? Number(process.env.PORT) : 3001)"),
     "API default port is not 3001"
   );
   assert(
@@ -98,7 +102,7 @@ async function main() {
     "chat thread missing typing indicator rendering"
   );
   assert(
-    includes(webPage, "(source: "),
+    includes(await read("apps/web/app/citations.ts"), "(source: "),
     "inline source citation formatter not present in web UI"
   );
   assert(includes(envExample, "PORT=3001"), ".env.example missing PORT=3001");

@@ -14,6 +14,7 @@ type NextApiResponse<T = any> = import("http").ServerResponse & {
 };
 
 import { loadVectorStore } from "../../../packages/retrieval/vectorStoreLoader/index.js";
+import { requireTenant } from "../auth.js";
 import { streamAnswerQuery } from "../../../packages/retrieval/ragChain.js";
 
 export const config = {
@@ -27,7 +28,10 @@ const querySchema = z.object({
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  console.log('[route:query-stream] handler invoked', { method: (req as any).method, url: (req as any).url });
+  // The URL carries the question for GET requests, so it is not logged.
+  const tenantId = await requireTenant(req as any, res as any);
+  if (!tenantId) return;
+  console.log('[route:query-stream] handler invoked', { method: (req as any).method, tenantId });
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -69,17 +73,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    console.log('[route:query-stream] calling loadVectorStore()');
-    const retriever = await loadVectorStore();
-    console.log('[route:query-stream] loadVectorStore() resolved');
+    const retriever = await loadVectorStore(tenantId);
 
-    const stream = streamAnswerQuery(retriever, q, { topK: 3 });
+    const stream = streamAnswerQuery(retriever, q);
 
     for await (const event of stream) {
       if (event.type === "token") {
         res.write(`event: token\ndata: ${JSON.stringify({ token: event.token })}\n\n`);
       } else if (event.type === "sources") {
-        res.write(`event: sources\ndata: ${JSON.stringify({ sources: event.sources })}\n\n`);
+        res.write(`event: sources\ndata: ${JSON.stringify({ sources: event.sources, status: event.status })}\n\n`);
       }
     }
     res.write(`event: done\ndata: [DONE]\n\n`);

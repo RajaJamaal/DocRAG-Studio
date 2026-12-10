@@ -22,11 +22,15 @@ You are coding in the DocRAG-Studio repository, a modular Retrieval-Augmented Ge
 - Run Ingestion: `npm run ingest`
 - Run API Server: `npm run dev:api`
 - Run Web Client: `cd apps/web && npm run dev`
-- Run Vector Store Contract Tests: `npm run test:contracts`
+- Run Tests: `npm test` (behaviour tests)
+- Run Contract Checks: `npm run test:contracts` (source-text checks only)
 
 ## Development Guidelines
 - **Imports**: TypeScript ES Modules require exact file extensions in compiled outputs. Ensure relative imports from TypeScript files use `.js` or `.ts` correctly.
 - **Strict Grounding**: When context is insufficient, return `"I don't know, Please provide context!"` without displaying sources.
-- **SHA-256 Content Hashing**: Ingestion checks for file uniqueness using SHA-256 hash. Duplicate content upload must fail with 409 Conflict.
+- **SHA-256 Content Hashing**: Ingestion checks for file uniqueness using SHA-256 hash. Duplicate content upload must fail with 409 Conflict (upload route only; `npm run ingest` does not check yet).
 - **Vector Adapters**: Must implement `VectorStoreLike` interface (`packages/retrieval/vectorStoreLoader/types.ts`).
-- **Verifications**: Verify changes using contract tests: `npm run test:contracts`.
+- **Verifications**: `npm test` must pass. Contract checks only inspect source text.
+
+## Standing Rules
+Gap-closure standing rules live in `CLAUDE.md` (section "Standing Rules"). Follow them.

@@ -12,5 +12,7 @@
     "resolveJsonModule": true,
     "jsx": "react-jsx"
   },
-  "include": ["packages/**/*", "apps/**/*", "types.d.ts"]
+  "include": ["packages/**/*", "apps/**/*", "scripts/**/*", "tests/**/*", "types.d.ts"],
+  // The web app uses Next.js module resolution and is type-checked by `next build`.
+  "exclude": ["apps/web", "node_modules"]
 }

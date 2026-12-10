@@ -2,20 +2,24 @@ import type { VectorStoreLike } from "./types.js";
 import { LocalVectorStore } from "./local.js";
 import { PineconeVectorStore } from "./pinecone.js";
 import { ChromaVectorStore } from "./chroma.js";
+import { assertTenantId, tenantStoreFile } from "../../config/index.js";
 
 export * from "./types.js";
 
-export async function loadVectorStore(): Promise<VectorStoreLike> {
+// Every store is bound to exactly one tenant when it is created, so no query can reach another
+// tenant's data. Local: one file per tenant. Pinecone: one namespace. Chroma: one collection.
+export async function loadVectorStore(tenantId: string): Promise<VectorStoreLike> {
+  assertTenantId(tenantId);
   const provider = process.env.VECTOR_STORE_PROVIDER || "local";
-  console.log(`[vectorStoreLoader] Loading provider: ${provider}`);
 
   switch (provider) {
     case "pinecone":
-      return new PineconeVectorStore();
+      return new PineconeVectorStore(`tenant-${tenantId}`);
     case "chroma":
-      return new ChromaVectorStore();
+      return new ChromaVectorStore(tenantId);
     case "local":
+      return new LocalVectorStore(tenantStoreFile(tenantId));
     default:
-      return new LocalVectorStore();
+      throw new Error(`Unknown VECTOR_STORE_PROVIDER "${provider}"`);
   }
 }

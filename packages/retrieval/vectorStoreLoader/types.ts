@@ -4,6 +4,8 @@ export type DocumentLike = {
     id?: string;
     pageContent: string;
     metadata?: Record<string, any>;
+    // Higher means more similar. Undefined when the adapter cannot give a comparable score.
+    score?: number;
 };
 
 export type RetrieverLike = {

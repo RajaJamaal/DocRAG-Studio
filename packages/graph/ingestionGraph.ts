@@ -9,8 +9,10 @@ import type { LoadedDocument } from "../ingestion/loaders.js"; // Import LoadedD
 
 // Zod schema for the graph state
 const graphStateSchema = z.object({
+  tenantId: z.string(),
   filePaths: z.array(z.string()),
   fileHashes: z.record(z.string()).optional(),
+  sourceNames: z.record(z.string()).optional(),
   documents: z.array(
     z.object({
       id: z.string(),
@@ -30,7 +32,10 @@ type GraphState = z.infer<typeof graphStateSchema>;
 
 async function load(state: GraphState): Promise<Partial<GraphState>> {
   console.log("---LOADING DOCUMENTS---");
-  const documents = await loadDocuments(state.filePaths, { fileHashes: state.fileHashes });
+  const documents = await loadDocuments(state.filePaths, {
+    fileHashes: state.fileHashes,
+    sourceNames: state.sourceNames,
+  });
   return { documents };
 }
 
@@ -48,15 +53,17 @@ async function embed(state: GraphState): Promise<Partial<GraphState>> {
 
 async function store(state: GraphState): Promise<Partial<GraphState>> {
   console.log("---STORING EMBEDDINGS---");
-  await storeEmbeddings(state.chunks as Document[]);
+  await storeEmbeddings(state.chunks as Document[], state.tenantId);
   return { processedChunks: state.chunks?.length };
 }
 
 export function buildIngestionGraph() {
   const workflow = new StateGraph<GraphState>({
     channels: {
+      tenantId: { value: null },
       filePaths: { value: null },
       fileHashes: { value: null },
+      sourceNames: { value: null },
       documents: { value: null },
       chunks: { value: null },
       processedChunks: { value: null },
@@ -74,5 +81,6 @@ export function buildIngestionGraph() {
   workflow.addEdge("embed", "store");
   workflow.addEdge("store", END);
 
+  // No checkpointer: ingestion re-runs from the start, and the previous in-memory one could not resume anything.
   return workflow.compile();
 }

@@ -1,56 +1,35 @@
-import { trace } from "@opentelemetry/api";
+// Usage: npm run ingest -- <tenant-id> <file> [more files...]
+// Same pipeline and duplicate check as the upload route.
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { buildIngestionGraph } from "../graph/ingestionGraph.js";
+import { loadVectorStore } from "../retrieval/vectorStoreLoader/index.js";
+import { assertTenantId } from "../config/index.js";
 
-const tracer = trace.getTracer("ingestion");
-
-
-const SAMPLE_TEXT = `
-DocRAG Studio - Document Processing Demo
-
-This is a sample document used to test the document ingestion pipeline. It demonstrates:
-
-1. Loading text files
-2. Splitting into chunks
-3. Generating embeddings
-4. Storing vectors for retrieval
-
-The system supports PDF, DOCX, Markdown, and plain text files. Each document is processed through
-a LangGraph workflow.
-
-Future improvements:
-- Add support for more file types
-- Implement progress tracking
-- Add batch processing
-- Add source deep-links to exact supporting chunks
-`;
-
-async function main() {
-  const cliPaths = process.argv.slice(2);
-  const usingSample = cliPaths.length === 0;
-
-  return tracer.startActiveSpan("main", async (span) => {
-    // Write sample text to data/sample.txt
-    await tracer.startActiveSpan("createSampleFile", async (span) => {
-      const fs = await import("fs/promises");
-      const { DATA_DIR, SAMPLE_FILE } = await import("../config/index.js");
-      await fs.mkdir(DATA_DIR, { recursive: true });
-      await fs.writeFile(SAMPLE_FILE, SAMPLE_TEXT);
-      console.log("✓ Created sample.txt");
-      span.end();
-    });
-
-    // Build and run ingestion graph
-    const graph = buildIngestionGraph();
-    const finalState = await tracer.startActiveSpan("ingestionGraph.invoke", async (span) => {
-      const { SAMPLE_FILE } = await import("../config/index.js");
-      const finalState = await graph.invoke({ filePaths: [SAMPLE_FILE] });
-      console.log("✓ Ingestion complete:", finalState);
-      span.end();
-      return finalState;
-    });
-    span.end();
-    return finalState;
-  });
+const [tenantId, ...files] = process.argv.slice(2);
+if (!tenantId || files.length === 0) {
+  console.error("Usage: npm run ingest -- <tenant-id> <file> [more files...]");
+  process.exit(1);
 }
+assertTenantId(tenantId);
 
-main().catch(console.error);
+const store = await loadVectorStore(tenantId);
+const graph = buildIngestionGraph();
+let failed = 0;
+for (const file of files) {
+  const name = path.basename(file);
+  const hash = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  if (await store.hasDocument(name, hash)) {
+    console.log(`skipped ${name}: already ingested for ${tenantId}`);
+    continue;
+  }
+  try {
+    const state = await graph.invoke({ tenantId, filePaths: [file], fileHashes: { [file]: hash }, sourceNames: { [file]: name } });
+    console.log(`ingested ${name}: ${state.processedChunks ?? 0} chunks`);
+  } catch (err) {
+    failed++;
+    console.error(`failed ${name}: ${(err as Error).message}`);
+  }
+}
+process.exit(failed > 0 ? 1 : 0);

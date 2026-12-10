@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, gap-closure]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/web/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix apps/web
+
+      - name: Type check (API, packages, scripts, tests)
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Tests
+        # No API keys: tests use fake embeddings and a fake chat model.
+        run: npm test
+
+      - name: Contract checks
+        run: npm run test:contracts
+
+      - name: Web build and type check
+        run: npm run build --prefix apps/web

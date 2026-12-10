@@ -1,4 +1,5 @@
 import { z } from "zod";
+import url from "url";
 // Local type fallbacks to avoid requiring 'next' types in environments where Next.js isn't installed
 type NextApiRequest = import("http").IncomingMessage & {
   query?: Record<string, any> | string;
@@ -12,6 +13,7 @@ type NextApiResponse<T = any> = import("http").ServerResponse & {
   end: (data?: any) => void;
 };
 import { loadVectorStore } from "../../../packages/retrieval/vectorStoreLoader/index.js";
+import { requireTenant } from "../auth.js";
 import { answerQuery } from "../../../packages/retrieval/ragChain.js";
 
 const querySchema = z.object({
@@ -19,8 +21,9 @@ const querySchema = z.object({
 });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  console.log('[route:query] handler invoked');
-  console.log('[route:query] req.method, req.url', (req as any).method, (req as any).url);
+  const tenantId = await requireTenant(req as any, res as any);
+  if (!tenantId) return;
+  console.log('[route:query] handler invoked', { tenantId });
 
   try {
     let q: string | undefined;
@@ -43,6 +46,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } else if (req.method === "GET") {
       if (req.query && typeof req.query === "object" && "q" in req.query) {
         q = (req.query as Record<string, any>).q;
+      } else {
+        const parsedUrl = url.parse(req.url || "", true);
+        const queryParam = parsedUrl.query.q;
+        if (typeof queryParam === "string") {
+          q = queryParam;
+        } else if (Array.isArray(queryParam)) {
+          q = queryParam[0];
+        }
       }
     }
 
@@ -53,15 +64,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return;
     }
 
-    console.log('[route:query] query=', q);
+    console.log('[route:query] query received, length', q.length);
     console.log('[route:query] loading vector store');
     console.log('[route:query] calling loadVectorStore()');
-    const retriever = await loadVectorStore();
+    const retriever = await loadVectorStore(tenantId);
     console.log('[route:query] loadVectorStore() resolved');
     console.log('[route:query] vector store loaded');
 
     console.log('[route:query] calling answerQuery');
-    const result = await answerQuery(retriever, q, { topK: 3 });
+    const result = await answerQuery(retriever, q);
     console.log('[route:query] answerQuery returned');
 
     res.statusCode = 200;
