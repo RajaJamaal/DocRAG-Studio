@@ -79,3 +79,47 @@ test("refusals are recognised in the forms models actually write", async () => {
   ]) assert.equal(isNoContextAnswer(reply), true, reply);
   assert.equal(isNoContextAnswer("I don't know the date, but backups are kept 35 days [source:1]."), false);
 });
+
+test("a search that never returns times out", async () => {
+  process.env.RAG_SEARCH_TIMEOUT_MS = "50";
+  try {
+    const hanging = { similaritySearch: () => new Promise<any[]>(() => {}) };
+    await assert.rejects(() => answerQuery(hanging, "q", { model: model("x") as any }), /search timed out/i);
+  } finally {
+    delete process.env.RAG_SEARCH_TIMEOUT_MS;
+  }
+});
+
+test("a model stream that stalls mid-answer times out and closes the request", async () => {
+  process.env.RAG_MODEL_IDLE_TIMEOUT_MS = "50";
+  let signal: AbortSignal | undefined;
+  const stalling = {
+    stream: async (_p: string, opts?: { signal?: AbortSignal }) => {
+      signal = opts?.signal;
+      return (async function* () {
+        yield { content: "Backups are" };
+        await new Promise(() => {}); // the connection stays open, nothing more arrives
+      })();
+    },
+  };
+  try {
+    const events: any[] = [];
+    await assert.rejects(async () => {
+      for await (const e of streamAnswerQuery(retriever, "q", { model: stalling as any })) events.push(e);
+    }, /model stopped responding/i);
+    assert.equal(events.length, 1, "tokens before the stall were still delivered");
+    assert.equal(signal?.aborted, true, "the stalled request is aborted, not left open");
+  } finally {
+    delete process.env.RAG_MODEL_IDLE_TIMEOUT_MS;
+  }
+});
+
+test("a non-streaming answer that never arrives times out", async () => {
+  process.env.RAG_MODEL_TIMEOUT_MS = "50";
+  try {
+    const silent = { invoke: () => new Promise(() => {}) };
+    await assert.rejects(() => answerQuery(retriever, "q", { model: silent as any }), /model timed out/i);
+  } finally {
+    delete process.env.RAG_MODEL_TIMEOUT_MS;
+  }
+});

@@ -70,7 +70,7 @@ if (values.questions) {
   const judged = values.judge ? await judgeRows(rows, questions, openAIJudge()) : undefined;
   console.log = print;
   const { modelName, modelKwargs } = modelSettings() as any;
-  const config = { model: modelName, modelKwargs, topK: Number(values.topk), prompt: process.env.RAG_PROMPT ?? "v1", split: values.split ?? "all", questions: questions.length, records };
+  const config = { model: modelName, modelKwargs, topK: Number(values.topk), split: values.split ?? "all", questions: questions.length, records };
   console.log(JSON.stringify({ ...config, summary, judged }));
   if (values.out) fs.writeFileSync(values.out, JSON.stringify({ ...config, summary, judged, rows }, null, 2));
 }

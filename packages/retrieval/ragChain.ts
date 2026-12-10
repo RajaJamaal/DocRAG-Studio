@@ -4,6 +4,21 @@ import path from "path";
 import type { RetrieverLike } from "./vectorStoreLoader/index.js";
 
 const DEFAULT_TOP_K = 3;
+
+// The OpenAI SDK cancels its own timeout once response headers arrive, so a stream that
+// stalls afterwards would hang forever. These deadlines are ours. Override them in milliseconds.
+const deadline = (name: string, fallback: number) => Number(process.env[name]) || fallback;
+
+function withDeadline<T>(work: Promise<T>, ms: number, message: string, onTimeout?: () => void): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new Error(message));
+    }, ms);
+  });
+  return Promise.race([work, expired]).finally(() => clearTimeout(timer));
+}
 export const NO_CONTEXT_FALLBACK = "I don't know, Please provide context!";
 
 // Sources are built only from retrieved chunks, never from text the model wrote.
@@ -71,8 +86,7 @@ export function buildPrompt(query: string, contexts: RetrievedContext[]): string
 Rules:
 - End every sentence that states a fact with the marker of the passage that supports it, for example [source:0]. Use several markers if several passages support it.
 - Only use markers for passages listed below.
-${process.env.RAG_PROMPT === "v2" ? `- Use everything in the passages that helps, including every step they give. If they cover only part of the question, give that part and say what is missing.
-- Reply with exactly this only if no passage helps at all: ${NO_CONTEXT_FALLBACK}` : `- If the passages do not contain the answer, reply with exactly: ${NO_CONTEXT_FALLBACK}`}
+- If the passages do not contain the answer, reply with exactly: ${NO_CONTEXT_FALLBACK}
 - Do not use outside knowledge.
 - Use clean Markdown. Prefer short bullet points for multi-part answers.
 
@@ -143,7 +157,8 @@ export async function retrieveContexts(
   opts?: AnswerOptions
 ): Promise<RetrievedContext[]> {
   const topK = opts?.topK ?? (Number(process.env.RAG_TOP_K) || DEFAULT_TOP_K);
-  const contexts = await retriever.similaritySearch(query, topK);
+  const searchMs = deadline("RAG_SEARCH_TIMEOUT_MS", 10_000);
+  const contexts = await withDeadline(retriever.similaritySearch(query, topK), searchMs, `Document search timed out after ${searchMs} ms`);
   const minScore = minScoreFrom(opts);
   // Contexts without a score (Chroma) are kept: there is nothing to compare.
   return contexts
@@ -175,7 +190,14 @@ export async function answerQuery(
   if (contexts.length === 0) return { answer: NO_CONTEXT_FALLBACK, sources: [], status: "no_context" };
 
   const model = opts?.model ?? buildModel(false);
-  const message = await model.invoke(buildPrompt(query, contexts));
+  const controller = new AbortController();
+  const modelMs = deadline("RAG_MODEL_TIMEOUT_MS", 60_000);
+  const message = await withDeadline(
+    model.invoke(buildPrompt(query, contexts), { signal: controller.signal }),
+    modelMs,
+    `The model timed out after ${modelMs} ms`,
+    () => controller.abort()
+  );
   const result = finalize(normalizeModelContent(message.content), contexts);
   // Drop markers that point at no retrieved passage so readers never see a dead citation.
   result.answer = result.answer.replace(/\[source:(\d+)\]/gi, (marker, n) =>
@@ -198,14 +220,31 @@ export async function* streamAnswerQuery(
   }
 
   const model = opts?.model ?? buildModel(true);
-  const stream = await model.stream(buildPrompt(query, contexts));
+  const controller = new AbortController();
+  // Covers the wait for the first token too, which reasoning models can make long.
+  const idleMs = deadline("RAG_MODEL_IDLE_TIMEOUT_MS", 30_000);
+  const stalled = `The model stopped responding for ${idleMs} ms`;
+  const abort = () => controller.abort();
+  const stream = await withDeadline(
+    model.stream(buildPrompt(query, contexts), { signal: controller.signal }),
+    idleMs,
+    stalled,
+    abort
+  );
+  const chunks = stream[Symbol.asyncIterator]();
 
   let fullAnswer = "";
-  for await (const chunk of stream) {
-    const token = normalizeModelContent((chunk as any).content);
-    if (!token) continue;
-    fullAnswer += token;
-    yield { type: "token", token };
+  try {
+    while (true) {
+      const next = await withDeadline(chunks.next(), idleMs, stalled, abort);
+      if (next.done) break;
+      const token = normalizeModelContent((next.value as any).content);
+      if (!token) continue;
+      fullAnswer += token;
+      yield { type: "token", token };
+    }
+  } finally {
+    if (controller.signal.aborted) void chunks.return?.();
   }
 
   const { sources, status } = finalize(fullAnswer, contexts);
