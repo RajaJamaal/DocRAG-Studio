@@ -30,6 +30,7 @@
 ## Definition of Done
 - **Typescript Check**: `npx tsc --noEmit -p tsconfig.json` for API, packages, scripts and tests. The web app is checked by `cd apps/web && npx next build`, because Next.js resolves imports differently (no `.js` extensions there).
 - **Tests**: `npm test` must pass. `npm run test:contracts` only checks source text; it does not exercise adapters.
+- **CI**: `.github/workflows/ci.yml` runs the type check, tests, contract checks and web build on Node 22 for every push and pull request. Keep it green.
 - **No Hallucinated Imports**: Always double-check imports have correct `.js` extensions for ESM runtime.
 
 ## Standing Rules (gap closure)
