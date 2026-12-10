@@ -2,6 +2,7 @@ import { ChatOpenAI } from "@langchain/openai";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import path from "path";
 import { openAIRetryOptions } from "./openaiErrors.js";
+import { fakeChatModel } from "./fakeChatModel.js";
 import type { RetrieverLike } from "./vectorStoreLoader/index.js";
 
 // 8 beat 3 for every model tried on the WixQA tuning set. See docs/DECISIONS.md.
@@ -181,6 +182,7 @@ export function modelSettings(env: Record<string, string | undefined> = process.
 }
 
 function buildModel(streaming = false): BaseChatModel {
+  if (process.env.CHAT_PROVIDER === "fake") return fakeChatModel() as unknown as BaseChatModel;
   return new ChatOpenAI({ ...modelSettings(), ...openAIRetryOptions(), streaming });
 }
 

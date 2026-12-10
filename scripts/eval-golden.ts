@@ -19,12 +19,13 @@ const { evaluateGolden } = await import("../packages/eval/golden.js");
 const golden = JSON.parse(fs.readFileSync("tests/golden/questions.json", "utf-8"));
 const files = golden.fixtures.map((f: string) => path.resolve("tests/fixtures", f));
 await buildIngestionGraph().invoke({
+  tenantId: "eval",
   filePaths: files,
   sourceNames: Object.fromEntries(files.map((f: string) => [f, path.basename(f)])),
 });
 
 const minScore = process.env.MIN_RELEVANCE_SCORE ? Number(process.env.MIN_RELEVANCE_SCORE) : undefined;
-const { rows, summary } = await evaluateGolden(golden.questions, await loadVectorStore(), { topK: 3, minScore });
+const { rows, summary } = await evaluateGolden(golden.questions, await loadVectorStore("eval"), { topK: 3, minScore });
 console.table(rows);
 console.log(summary);
 

@@ -9,7 +9,7 @@ async function main() {
     const provider = process.env.VECTOR_STORE_PROVIDER || "local";
     console.log(`Provider: ${provider}`);
 
-    const store = await loadVectorStore();
+    const store = await loadVectorStore(process.env.SMOKE_TENANT || "smoke");
 
     const docId = `test-${Date.now()}`;
     const docs = [

@@ -8,12 +8,13 @@ export class PineconeVectorStore implements VectorStoreLike {
     private indexName: string;
     private namespace?: string;
 
-    constructor() {
+    // The factory passes the tenant's namespace. The eval script passes none and uses PINECONE_NAMESPACE.
+    constructor(namespace?: string) {
         const apiKey = process.env.PINECONE_API_KEY;
         if (!apiKey) throw new Error("PINECONE_API_KEY is not set");
         this.client = new Pinecone({ apiKey });
         this.indexName = process.env.PINECONE_INDEX || "docrag-studio-index";
-        this.namespace = process.env.PINECONE_NAMESPACE || undefined;
+        this.namespace = namespace ?? (process.env.PINECONE_NAMESPACE || undefined);
     }
 
     private index() {

@@ -14,7 +14,7 @@ export class ChromaVectorStore implements VectorStoreLike {
     private collectionName: string;
     private collection: Collection | null = null;
 
-    constructor() {
+    constructor(tenantId: string) {
         const apiKey = process.env.CHROMA_API_KEY;
         const apiUrl = process.env.CHROMA_API_URL;
         const tenant = process.env.CHROMA_TENANT || "default_tenant";
@@ -28,10 +28,9 @@ export class ChromaVectorStore implements VectorStoreLike {
         if (apiKey) options.apiKey = apiKey;
 
         this.client = new ChromaClient(options);
-        this.collectionName =
-            process.env.CHROMA_COLLECTION ||
-            process.env.CHROMA_COLLECTION_NAME ||
-            "docrag-studio-collection";
+        // One collection per tenant: queries run against a single collection, so they cannot cross tenants.
+        const prefix = process.env.CHROMA_COLLECTION || process.env.CHROMA_COLLECTION_NAME || "docrag-studio-collection";
+        this.collectionName = `${prefix}-${tenantId}`;
     }
 
     private async getCollection() {
@@ -73,7 +72,11 @@ export class ChromaVectorStore implements VectorStoreLike {
 
         const ids = documents.map(d => (d.metadata?.id as string) || crypto.randomUUID());
         const texts = documents.map(d => d.pageContent);
-        const metadatas = documents.map(d => d.metadata || {});
+        // Embeddings go in their own field; Chroma metadata only accepts scalar values.
+        const metadatas = documents.map(d => {
+            const { embedding, ...rest } = d.metadata || {};
+            return rest;
+        });
 
         // If we have pre-calculated embeddings, we can pass them.
         // But mixing pre-calculated and auto-calculated (via EF) in the same add call might be tricky depending on API.

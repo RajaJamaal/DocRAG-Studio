@@ -64,7 +64,7 @@ test("a full run grows the corpus, skips duplicates and survives a bad document"
     questions: [{ ...q("a", "gold.txt"), type: "policy" }],
     fractions: [0.5, 1],
     runs: 2,
-    retriever: loadVectorStore,
+    retriever: () => loadVectorStore("eval"),
     answerOptions: { model: model as any },
     onStage: (r: any) => seen.push(r),
   });
@@ -74,7 +74,7 @@ test("a full run grows the corpus, skips duplicates and survives a bad document"
   assert.equal(stages[1].documents + stages[1].duplicatesSkipped + stages[1].failedDocuments, files.length);
   assert.equal(stages[1].duplicatesSkipped, 1);
   assert.deepEqual(failedDocuments.map((f: any) => f.name), ["empty.txt"]);
-  const vectors = JSON.parse(fs.readFileSync(path.join(dataDir, "vectorstore.json"), "utf-8"));
+  const vectors = JSON.parse(fs.readFileSync(path.join(dataDir, "tenants", "eval", "vectorstore.json"), "utf-8"));
   assert.equal(new Set(vectors.map((v: any) => v.metadata.source)).size, stages[1].documents, "each document stored once");
   assert.ok(stages[1].latest.firstTokenMsP95 >= 0);
   assert.deepEqual(stages[1].byType.policy.questions, 1);

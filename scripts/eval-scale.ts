@@ -45,7 +45,7 @@ process.env.DATA_DIR = keepStore ?? fs.mkdtempSync(path.join(os.tmpdir(), "docra
 process.env.VECTOR_STORE_PROVIDER = "local";
 process.env.EMBEDDINGS_PROVIDER = process.env.EMBEDDINGS_PROVIDER === "fake" ? "fake" : "openai";
 
-const { listDocuments, parseQuestions, planStages, runScaleEval } = await import("../packages/eval/scale.js");
+const { listDocuments, parseQuestions, planStages, runScaleEval, EVAL_TENANT } = await import("../packages/eval/scale.js");
 const { loadVectorStore } = await import("../packages/retrieval/vectorStoreLoader/index.js");
 const { modelSettings } = await import("../packages/retrieval/ragChain.js");
 const { openAIJudge } = await import("../packages/eval/judge.js");
@@ -84,7 +84,7 @@ const result = await runScaleEval({
   questions,
   fractions,
   runs,
-  retriever: loadVectorStore,
+  retriever: () => loadVectorStore(EVAL_TENANT),
   ...(values.judge ? { judge: openAIJudge() } : {}),
   onStage: (r: any) => {
     // Saved after every stage, so an interrupted run keeps what it paid for.

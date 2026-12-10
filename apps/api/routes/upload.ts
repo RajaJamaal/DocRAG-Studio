@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { UPLOADS_DIR, MAX_UPLOAD_BYTES, ALLOWED_UPLOAD_EXTENSIONS } from "../../../packages/config/index.js";
+import { tenantUploadsDir, MAX_UPLOAD_BYTES, ALLOWED_UPLOAD_EXTENSIONS } from "../../../packages/config/index.js";
+import { requireTenant } from "../auth.js";
 import { buildIngestionGraph } from "../../../packages/graph/ingestionGraph.js";
 import { loadVectorStore } from "../../../packages/retrieval/vectorStoreLoader/index.js";
 
@@ -29,6 +30,8 @@ function reject(res: NextApiResponse, status: number, error: string) {
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method !== "POST") return reject(res, 405, "Method not allowed");
+    const tenantId = await requireTenant(req, res);
+    if (!tenantId) return;
 
     const rawName = req.headers["x-file-name"];
     if (typeof rawName !== "string" || !rawName) return reject(res, 400, "Missing X-File-Name header");
@@ -42,9 +45,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return reject(res, 413, `File exceeds ${MAX_UPLOAD_BYTES} bytes`);
     }
 
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    const uploadsDir = tenantUploadsDir(tenantId);
+    fs.mkdirSync(uploadsDir, { recursive: true });
     const storedName = `${crypto.randomUUID()}${ext}`;
-    const filePath = path.join(UPLOADS_DIR, storedName);
+    const filePath = path.join(uploadsDir, storedName);
 
     try {
         // "wx" fails instead of overwriting if the path somehow exists.
@@ -82,15 +86,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         const fileHash = hash.digest("hex");
-        const store = await loadVectorStore();
+        // The duplicate check only sees this tenant's store, so a 409 reveals nothing about others.
+        const store = await loadVectorStore(tenantId);
         if (await store.hasDocument(displayName, fileHash)) {
             fs.rmSync(filePath, { force: true });
             return reject(res, 409, "Document already exists");
         }
 
-        console.log(`[route:upload] ingesting ${storedName}`);
+        console.log(`[route:upload] tenant=${tenantId} ingesting ${storedName}`);
         const graph = buildIngestionGraph();
         const finalState = await graph.invoke({
+            tenantId,
             filePaths: [filePath],
             fileHashes: { [filePath]: fileHash },
             sourceNames: { [filePath]: displayName },

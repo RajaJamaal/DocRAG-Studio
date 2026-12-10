@@ -7,8 +7,11 @@ import { useTestEnv } from "./helpers.js";
 
 const MAX = 200;
 const dataDir = useTestEnv({ MAX_UPLOAD_BYTES: String(MAX) });
-const uploadsDir = path.join(dataDir, "uploads");
+const uploadsDir = path.join(dataDir, "tenants", "acme", "uploads");
 const { startServer } = await import("../apps/api/server.js");
+const { createKey } = await import("../packages/auth/keys.js");
+const { key } = await createKey("acme", "test");
+const authHeader = { Authorization: `Bearer ${key}` };
 const { sanitizeDisplayName } = await import("../apps/api/routes/upload.js");
 
 const server = await startServer({ port: 0 });
@@ -16,7 +19,7 @@ const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/rout
 after(() => server.close());
 
 const upload = (name: string, body: string) =>
-  fetch(url, { method: "POST", headers: { "X-File-Name": name }, body });
+  fetch(url, { method: "POST", headers: { "X-File-Name": name, ...authHeader }, body });
 const storedFiles = () => (fs.existsSync(uploadsDir) ? fs.readdirSync(uploadsDir) : []);
 
 test("a ../ file name cannot write outside the uploads folder", async () => {
@@ -27,7 +30,7 @@ test("a ../ file name cannot write outside the uploads folder", async () => {
 });
 
 test("citations keep the original file name, not the generated ID", () => {
-  const vectors = JSON.parse(fs.readFileSync(path.join(dataDir, "vectorstore.json"), "utf-8"));
+  const vectors = JSON.parse(fs.readFileSync(path.join(dataDir, "tenants", "acme", "vectorstore.json"), "utf-8"));
   assert.ok(vectors.length > 0);
   assert.ok(vectors.every((v: any) => v.metadata.source === "escape.txt"));
 });
@@ -66,7 +69,7 @@ test("an oversized chunked upload with no Content-Length is stopped while stream
   const http = await import("http");
   const before = storedFiles().length;
   const status = await new Promise<number>((resolve, rejectReq) => {
-    const req = http.request(url, { method: "POST", headers: { "X-File-Name": "chunked.txt" } }, (res) => {
+    const req = http.request(url, { method: "POST", headers: { "X-File-Name": "chunked.txt", ...authHeader } }, (res) => {
       res.resume();
       resolve(res.statusCode ?? 0);
     });

@@ -7,45 +7,9 @@ import { storeEmbeddings } from "../ingestion/store.js";
 import type { Document } from "@langchain/core/documents";
 import type { LoadedDocument } from "../ingestion/loaders.js"; // Import LoadedDocument
 
-interface Checkpoint {
-  v: number;
-  ts: string;
-  channelValues: Record<string, unknown>;
-  channelVersions: Record<string, number>;
-  versionsSeen: Record<string, Record<string, number>>;
-}
-
-type RunnableConfig = Record<string, unknown>;
-
-type ConfigurableFieldSpec = {
-  id: string;
-  annotation: any;
-  name: string | null;
-  description: string | null;
-  default: any;
-  isShared?: boolean;
-  dependencies: string[] | null;
-};
-
-class MemorySaver {
-  at = "end_of_run" as "end_of_run";
-  storage = new Map<string, Checkpoint>();
-
-  get configSpecs(): ConfigurableFieldSpec[] {
-    return [];
-  }
-
-  get(config: RunnableConfig): Checkpoint | undefined {
-    return this.storage.get(JSON.stringify(config));
-  }
-
-  put(config: RunnableConfig, checkpoint: Checkpoint): void {
-    this.storage.set(JSON.stringify(config), checkpoint);
-  }
-}
-
 // Zod schema for the graph state
 const graphStateSchema = z.object({
+  tenantId: z.string(),
   filePaths: z.array(z.string()),
   fileHashes: z.record(z.string()).optional(),
   sourceNames: z.record(z.string()).optional(),
@@ -89,13 +53,14 @@ async function embed(state: GraphState): Promise<Partial<GraphState>> {
 
 async function store(state: GraphState): Promise<Partial<GraphState>> {
   console.log("---STORING EMBEDDINGS---");
-  await storeEmbeddings(state.chunks as Document[]);
+  await storeEmbeddings(state.chunks as Document[], state.tenantId);
   return { processedChunks: state.chunks?.length };
 }
 
 export function buildIngestionGraph() {
   const workflow = new StateGraph<GraphState>({
     channels: {
+      tenantId: { value: null },
       filePaths: { value: null },
       fileHashes: { value: null },
       sourceNames: { value: null },
@@ -116,6 +81,6 @@ export function buildIngestionGraph() {
   workflow.addEdge("embed", "store");
   workflow.addEdge("store", END);
 
-  const checkpointer = new MemorySaver();
-  return workflow.compile(checkpointer as any);
+  // No checkpointer: ingestion re-runs from the start, and the previous in-memory one could not resume anything.
+  return workflow.compile();
 }

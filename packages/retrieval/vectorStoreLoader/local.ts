@@ -3,7 +3,6 @@ import fs from "fs/promises";
 import crypto from "crypto";
 import type { VectorStoreLike, DocumentLike } from "./types.js";
 import type { Document } from "@langchain/core/documents";
-import { VECTOR_STORE_FILE, VECTOR_STORE_DIR } from "../../config/index.js";
 import { embedQuery } from "./embeddings.js";
 
 type StoredVector = {
@@ -58,25 +57,13 @@ async function readOrNull(file: string): Promise<string | null> {
     }
 }
 
-async function readStore(): Promise<StoredVector[]> {
-    const content = await readOrNull(VECTOR_STORE_FILE);
-    const rows = content === null ? [] : (parseRows(VECTOR_STORE_FILE, content) as StoredVector[]);
-    if (rows.length > 0) return rows;
-
-    // Older layout: data/vectorstore/docs.json
-    const legacyFile = path.join(VECTOR_STORE_DIR, "docs.json");
-    const legacy = await readOrNull(legacyFile);
-    if (!legacy) return [];
-    return parseRows(legacyFile, legacy).map((r: any) => ({
-        id: r.id ?? r.metadata?.id ?? crypto.randomUUID(),
-        embedding: r.embedding ?? r.vector ?? [],
-        text: r.pageContent ?? r.text ?? "",
-        metadata: r.metadata ?? {},
-    }));
+async function readStore(file: string): Promise<StoredVector[]> {
+    const content = await readOrNull(file);
+    return content === null ? [] : (parseRows(file, content) as StoredVector[]);
 }
 
 // Write to a temp file, flush it, then rename. A crash leaves the old file or the new one, never half of one.
-async function writeStore(vectors: StoredVector[]): Promise<void> {
+async function writeStore(file: string, vectors: StoredVector[]): Promise<void> {
     let json: string;
     try {
         json = JSON.stringify(vectors);
@@ -86,8 +73,8 @@ async function writeStore(vectors: StoredVector[]): Promise<void> {
         }
         throw err;
     }
-    await fs.mkdir(path.dirname(VECTOR_STORE_FILE), { recursive: true });
-    const tmp = `${VECTOR_STORE_FILE}.${crypto.randomUUID()}.tmp`;
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${crypto.randomUUID()}.tmp`;
     try {
         const handle = await fs.open(tmp, "wx");
         try {
@@ -96,18 +83,18 @@ async function writeStore(vectors: StoredVector[]): Promise<void> {
         } finally {
             await handle.close();
         }
-        await fs.rename(tmp, VECTOR_STORE_FILE);
+        await fs.rename(tmp, file);
     } catch (err) {
         await fs.rm(tmp, { force: true });
         throw err;
     }
 }
 
-// Serialises writers in this process only. Two processes writing at once can still lose updates.
-let writeQueue: Promise<unknown> = Promise.resolve();
-function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
-    const run = writeQueue.then(fn, fn);
-    writeQueue = run.catch(() => undefined);
+// Serialises writers to the same file in this process only. Two processes can still lose updates.
+const writeQueues = new Map<string, Promise<unknown>>();
+function withWriteLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
+    const run = (writeQueues.get(file) ?? Promise.resolve()).then(fn, fn);
+    writeQueues.set(file, run.catch(() => undefined));
     return run;
 }
 
@@ -115,9 +102,12 @@ export class LocalVectorStore implements VectorStoreLike {
     private vectors: StoredVector[] = [];
     private initialized = false;
 
+    // One file per tenant. The file path is the isolation boundary for this adapter.
+    constructor(private readonly file: string) {}
+
     async init() {
         if (this.initialized) return;
-        this.vectors = await readStore();
+        this.vectors = await readStore(this.file);
         this.initialized = true;
     }
 
@@ -149,11 +139,11 @@ export class LocalVectorStore implements VectorStoreLike {
             })
         );
 
-        await withWriteLock(async () => {
+        await withWriteLock(this.file, async () => {
             // Re-read under the lock so another writer's chunks are not overwritten.
-            const current = await readStore();
+            const current = await readStore(this.file);
             current.push(...newVectors);
-            await writeStore(current);
+            await writeStore(this.file, current);
             this.vectors = current;
             this.initialized = true;
         });

@@ -11,6 +11,9 @@ import { evaluateGolden, wilsonLower, type GoldenQuestion } from "./golden.js";
 import type { AnswerOptions } from "../retrieval/ragChain.js";
 import type { RetrieverLike } from "../retrieval/vectorStoreLoader/index.js";
 
+// Evaluations always run as this tenant, in a throwaway data folder.
+export const EVAL_TENANT = "eval";
+
 export type ScaleQuestion = GoldenQuestion & { type?: string };
 
 // CSV columns: id, question, source, page, type. A blank source means the documents cannot answer it.
@@ -93,7 +96,7 @@ export async function ingestFiles(files: string[], seenHashes: Set<string>, batc
     }
     if (docs.length === 0) continue;
     const chunks = await splitDocuments(docs);
-    await storeEmbeddings(await generateEmbeddings(chunks as any));
+    await storeEmbeddings(await generateEmbeddings(chunks as any), EVAL_TENANT);
     stats.chunks += chunks.length;
   }
   stats.seconds = Number(((performance.now() - start) / 1000).toFixed(1));
