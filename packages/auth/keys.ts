@@ -5,7 +5,7 @@ import { KEYS_FILE, assertTenantId } from "../config/index.js";
 
 // A key looks like drs_<keyId>_<secret>. The keyId finds the record; only a SHA-256 hash of
 // the whole key is stored. The secret is 32 random bytes, so a slow password hash adds nothing.
-export type KeyRecord = { keyId: string; tenantId: string; hash: string; label: string; createdAt: string; revokedAt?: string };
+export type KeyRecord = { keyId: string; tenantId: string; hash: string; label: string; createdAt: string; revokedAt?: string; expiresAt?: string };
 export type Principal = { tenantId: string; keyId: string };
 
 const KEY_FORMAT = /^drs_([a-f0-9]{12})_([A-Za-z0-9_-]{43})$/;
@@ -28,7 +28,9 @@ async function writeKeys(records: KeyRecord[]): Promise<void> {
 }
 
 // The full key is returned once, here. It cannot be recovered later.
-export async function createKey(tenantId: string, label: string): Promise<{ key: string; record: KeyRecord }> {
+// TODO(user, Phase 1B piece): support opts.expiresInDays. Store expiresAt on the record, and make
+// authenticate() reject a key once that time has passed. Tests: tests/key-expiry.test.ts (skipped).
+export async function createKey(tenantId: string, label: string, opts: { expiresInDays?: number } = {}): Promise<{ key: string; record: KeyRecord }> {
   assertTenantId(tenantId);
   const keyId = crypto.randomBytes(6).toString("hex");
   const key = `drs_${keyId}_${crypto.randomBytes(32).toString("base64url")}`;
