@@ -98,7 +98,7 @@ async function main() {
     "chat thread missing typing indicator rendering"
   );
   assert(
-    includes(webPage, "(source: "),
+    includes(await read("apps/web/app/citations.ts"), "(source: "),
     "inline source citation formatter not present in web UI"
   );
   assert(includes(envExample, "PORT=3001"), ".env.example missing PORT=3001");

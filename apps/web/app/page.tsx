@@ -1,6 +1,7 @@
 "use client";
 import "../tracing";
 import "./page.css";
+import { formatInlineCitations, sourceLabel, statusNote, type AnswerStatus, type Source } from "./citations";
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001";
@@ -34,12 +35,8 @@ type Message = {
   role: "user" | "ai";
   content: string;
   pending?: boolean;
-  sources?: Array<{
-    ref?: number;
-    id?: string;
-    title?: string;
-    snippet?: string;
-  }>;
+  sources?: Source[];
+  status?: AnswerStatus;
 };
 
 export default function Home() {
@@ -53,34 +50,6 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatHistoryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-
-  function formatInlineCitations(
-    content: string,
-    sources: Array<{ ref?: number; id?: string; title?: string }>
-  ): string {
-    const citationGroupRegex = /(?:\s*\[source:\d+\]\s*)+/gi;
-
-    return content.replace(citationGroupRegex, (group: string) => {
-      const refs = Array.from(group.matchAll(/\[source:(\d+)\]/gi))
-        .map((match) => Number.parseInt(match[1], 10))
-        .filter((ref) => !Number.isNaN(ref));
-
-      if (refs.length === 0) return group;
-
-      const labels: string[] = [];
-      const seen = new Set<string>();
-
-      for (const ref of refs) {
-        const source = sources.find((s) => s.ref === ref);
-        const label = source?.title || source?.id || `source:${ref}`;
-        if (seen.has(label)) continue;
-        seen.add(label);
-        labels.push(`[${label}]`);
-      }
-
-      return labels.length > 0 ? ` (source: ${labels.join(", ")})` : group;
-    });
-  }
 
   function renderAiContent(content: string) {
     const normalizedContent = content
@@ -281,9 +250,7 @@ export default function Home() {
     });
 
     es.addEventListener("sources", (event: MessageEvent) => {
-      const { sources } = JSON.parse(event.data) as {
-        sources?: Array<{ ref?: number; id?: string; title?: string; snippet?: string }>;
-      };
+      const { sources, status } = JSON.parse(event.data) as { sources?: Source[]; status?: AnswerStatus };
 
       if (!Array.isArray(sources)) return;
 
@@ -298,6 +265,7 @@ export default function Home() {
             pending: false,
             content: formatInlineCitations(lastMsg.content, sources),
             sources,
+            status,
           };
         }
         return newMsgs;
@@ -426,6 +394,9 @@ export default function Home() {
                     ? (msg.pending ? <TypingIndicator /> : renderAiContent(msg.content))
                     : msg.content}
                 </div>
+                {msg.role === "ai" && !msg.pending && statusNote(msg.status) && (
+                  <p className="answer-note" role="note">{statusNote(msg.status)}</p>
+                )}
                 {msg.role === "ai" && !msg.pending && msg.sources && msg.sources.length > 0 && (
                   <details className="message-citations">
                     <summary>Sources ({msg.sources.length})</summary>
@@ -433,7 +404,7 @@ export default function Home() {
                       {msg.sources.map((source, idx) => (
                         <li key={`${source.id || source.title || "source"}-${idx}`} className="citation-item">
                           <span className="source-chip">
-                            {source.title || source.id || `source:${idx + 1}`}
+                            {sourceLabel(source)}
                           </span>
                           {source.snippet && (
                             <p className="source-snippet">{source.snippet}</p>
