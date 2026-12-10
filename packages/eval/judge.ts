@@ -1,4 +1,5 @@
 import { ChatOpenAI } from "@langchain/openai";
+import { openAIRetryOptions } from "../retrieval/openaiErrors.js";
 import type { ScaleQuestion, Verdict } from "./scale.js";
 
 export function judgePrompt(question: ScaleQuestion, answer: string): string {
@@ -24,7 +25,7 @@ export function parseVerdict(text: string): Verdict {
 
 // A separate fixed model, so comparing answer models does not also change the grader.
 export function openAIJudge() {
-  const model = new ChatOpenAI({ modelName: process.env.EVAL_JUDGE_MODEL || "gpt-4o-mini", temperature: 0 });
+  const model = new ChatOpenAI({ modelName: process.env.EVAL_JUDGE_MODEL || "gpt-4o-mini", temperature: 0, ...openAIRetryOptions() });
   return async (question: ScaleQuestion, answer: string): Promise<Verdict> => {
     const reply = await model.invoke(judgePrompt(question, answer));
     return parseVerdict(String(reply.content));

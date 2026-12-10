@@ -1,4 +1,5 @@
 import { OpenAIEmbeddings } from "@langchain/openai";
+import { openAIRetryOptions } from "../openaiErrors.js";
 
 // Must match the dimension of every existing index (Pinecone is created at 1024).
 export const EMBEDDING_DIMENSIONS = 1024;
@@ -30,7 +31,7 @@ function openAIEmbeddings(): OpenAIEmbeddings {
   if (!process.env.OPENAI_API_KEY) {
     throw new Error("OPENAI_API_KEY is not set. Set it, or set EMBEDDINGS_PROVIDER=fake for tests.");
   }
-  return new OpenAIEmbeddings({ modelName: "text-embedding-3-small", dimensions: EMBEDDING_DIMENSIONS });
+  return new OpenAIEmbeddings({ modelName: "text-embedding-3-small", dimensions: EMBEDDING_DIMENSIONS, ...openAIRetryOptions() });
 }
 
 export async function embedQuery(text: string): Promise<number[]> {

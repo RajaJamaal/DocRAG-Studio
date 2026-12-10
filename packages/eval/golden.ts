@@ -85,6 +85,8 @@ export async function evaluateGolden(questions: GoldenQuestion[], retriever: Ret
       searchMs = performance.now() - searchStart;
       result = await timedAnswer(retriever, q.question, opts);
     } catch (err) {
+      // No credits means every remaining question would fail too: stop the run.
+      if ((err as Error).name === "InsufficientQuotaError") throw err;
       rows.push({
         id: q.id, answerable: q.answerable, status: "error", answer: (err as Error).message,
         hitAt1: false, hitAt3: false, hitAt10: false, citedCorrect: 0, citedTotal: 0, correct: false,

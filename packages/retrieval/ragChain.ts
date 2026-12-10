@@ -1,6 +1,7 @@
 import { ChatOpenAI } from "@langchain/openai";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import path from "path";
+import { openAIRetryOptions } from "./openaiErrors.js";
 import type { RetrieverLike } from "./vectorStoreLoader/index.js";
 
 const DEFAULT_TOP_K = 3;
@@ -177,7 +178,7 @@ export function modelSettings(env: Record<string, string | undefined> = process.
 }
 
 function buildModel(streaming = false): BaseChatModel {
-  return new ChatOpenAI({ ...modelSettings(), streaming });
+  return new ChatOpenAI({ ...modelSettings(), ...openAIRetryOptions(), streaming });
 }
 
 export async function answerQuery(

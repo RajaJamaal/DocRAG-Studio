@@ -117,7 +117,8 @@ export async function judgeRows(rows: any[], questions: ScaleQuestion[], judge: 
     try {
       row.verdict = await judge(question, row.answer);
       counts[row.verdict as Verdict]++;
-    } catch {
+    } catch (err) {
+      if ((err as Error).name === "InsufficientQuotaError") throw err;
       ungraded++;
     }
   }
