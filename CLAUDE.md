@@ -14,14 +14,16 @@
 ## Core Command Reference
 - **Run Backend API**: `npm run dev:api` (starts server on port 3001)
 - **Run Frontend UI**: `cd apps/web && npm run dev` (starts next.js on port 3000)
-- **Run Ingestion**: `npm run ingest`
+- **Run Ingestion**: `npm run ingest -- <tenant-id> <files...>`
+- **Manage Tenant Keys**: `npm run tenant -- create <tenant-id> [label] | list | revoke <key-id>`
 - **Run Tests**: `npm test` (behaviour tests, Node's built-in runner)
 - **Run Contract Checks**: `npm run test:contracts` (source-text checks only)
 
 ## Development Guidelines
 - **Strict Grounding**: If the retrieved context is insufficient, the assistant MUST answer: `"I don't know, Please provide context!"` and display no source citations.
-- **SHA-256 Hashing**: Ingestion calculates the SHA-256 content hash of files. Uploading the same content twice must fail with a 409 Conflict (upload route only; `npm run ingest` does not check yet).
+- **SHA-256 Hashing**: Ingestion calculates the SHA-256 content hash of files. Uploading the same content twice to the same tenant must fail with a 409 Conflict; `npm run ingest` skips duplicates the same way.
 - **Modular Adapters**: Vector stores implement `VectorStoreLike` (Local, Pinecone, Chroma). Provider is dynamically selected via `.env` `VECTOR_STORE_PROVIDER`.
+- **Multi-tenancy**: The tenant comes only from the API key (`apps/api/auth.ts`), never from client input. `loadVectorStore(tenantId)` binds each store to one tenant. Isolation tests: `tests/tenancy.test.ts`; real stores: `ISOLATION_PROVIDER=chroma|pinecone npm test`.
 - **Citations**: Sources arrive in a `sources` SSE event after the answer finishes streaming. The UI then rewrites any `[source:n]` markers as `(source: [filename])`. Snippets show under a collapsible `<details>` element.
 - **UI Styling**: Premium Glassmorphism dark theme using vanilla CSS (`page.css`).
 

@@ -117,3 +117,43 @@ Why: first word 907 ms against 899 ms per-request, within noise. Unproven change
 
 **Web app checked by `next build`, not the root tsc.**
 Why: Next.js 16's Turbopack cannot resolve `./x.js` to `x.ts`, while the root tsc requires `.js`. Each checker now owns its code.
+
+## P1B Multi-tenancy (2026-12-10)
+
+Checked this session: Pinecone's multitenancy guide recommends "one namespace per tenant" for physical isolation, with 100 namespaces on the Starter plan. Chroma's architecture page says tenants "provide complete isolation" and databases are namespaces. MDN and the MCP spec were checked in October.
+
+**The tenant comes only from the API key.**
+Why: a tenant id sent by the client can be changed by the client. Tests send `X-Tenant-Id` and `?tenant=` and show both are ignored.
+Rejected: a tenant header checked against the key. It adds a second source of truth for no benefit.
+
+**Keys look like `drs_<keyId>_<secret>` and only a SHA-256 hash is stored.**
+Why: the keyId finds the record without scanning, and the 32-byte random secret cannot be brute-forced, so a fast hash is safe. Comparison is constant-time.
+Rejected: bcrypt or Argon2. They protect low-entropy passwords and would add latency to every request for no gain here.
+
+**Each store is bound to one tenant when created.**
+Why: no query method takes a tenant, so no code path can forget the filter. Local: one file per tenant. Pinecone: `tenant-<id>` namespace. Chroma: one collection per tenant.
+Rejected: one shared index with a tenant metadata filter. Pinecone says filtered searches still scan the whole namespace, and one missed filter leaks data.
+Rejected for Chroma: a Chroma tenant per DocRAG tenant. The docs call it the isolation boundary, but creating tenants needs admin rights, which a Chroma Cloud key may not have (not checked). Our API holds the only Chroma credential and enforces access, so separate collections suffice.
+
+**Duplicate checks run inside the tenant's store.**
+Why: a 409 for content another tenant uploaded would reveal that the file exists elsewhere.
+
+**Chat streams with fetch, not EventSource.**
+Why: EventSource cannot set an Authorization header.
+Rejected: the key in the query string, which ends up in logs and browser history. Rejected: a cookie, which needs CSRF protection and same-site setup.
+
+**Demo keys live in sessionStorage.**
+Why: they are gone when the tab closes. Any browser storage is readable by script on the page, so this suits a local demo only.
+Rejected: localStorage, which keeps keys indefinitely.
+
+**The fake in-memory checkpointer was removed, and LangGraph was not upgraded.**
+Why: the checkpointer could not resume anything. Upgrading LangGraph from 0.0.1 needs a major @langchain/core upgrade across the codebase, which is its own piece of work.
+Rejected: upgrading inside this phase.
+
+**A fake chat model for tests, selected only by CHAT_PROVIDER=fake.**
+Why: it answers with the first passage it receives, so a leaked document shows up in the streamed answer, with no OpenAI cost.
+
+**Isolation was verified against real Chroma (1.0.0 in Docker) and Pinecone.**
+Found on the way: the old Chroma adapter sent embeddings as metadata, which Chroma rejects, so every Chroma upload through the pipeline failed. Fixed and covered by the test.
+
+**Known limits.** One process: two API processes writing the same local tenant file can lose updates. Keys have no expiry yet; that is the user's piece. Pinecone Starter allows 100 tenants per index.

@@ -16,7 +16,7 @@ Order: P0 → P1A → P1B → P3 (MCP) → P2 (AWS). MCP runs before AWS by deci
 | P1A Trustworthy answers | DONE 2026-10-23 (your piece and interview pending) | 11 to 15 |
 | P1A addendum: store safety, size-based eval | DONE 2026-11-04 |
 | P1A addendum 2: real-world eval, speed, failure handling, UI trust | DONE 2026-12-10 (two held-back runs blocked on OpenAI credits) |
-| P1B Multi-tenancy | NOT STARTED | 20 to 29 |
+| P1B Multi-tenancy | DONE 2026-12-10 (your piece and interview pending; LangGraph upgrade deferred) | 20 to 29 |
 | P3 MCP stdio server | NOT STARTED | 6 to 9 |
 | P2 AWS | NOT STARTED | 24 to 36 |
 | Per-phase wrap-ups | - | 2 to 3 each |
