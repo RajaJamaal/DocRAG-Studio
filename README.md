@@ -47,7 +47,8 @@ Copy `.env.example` to `.env` and set your keys:
 ```bash
 # Core
 OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-5-nano
+OPENAI_MODEL=gpt-5.4-nano
+OPENAI_REASONING_EFFORT=none
 PORT=3001
 NEXT_PUBLIC_API_BASE_URL=http://localhost:3001
 

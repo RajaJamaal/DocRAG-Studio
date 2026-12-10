@@ -4,7 +4,8 @@ import path from "path";
 import { openAIRetryOptions } from "./openaiErrors.js";
 import type { RetrieverLike } from "./vectorStoreLoader/index.js";
 
-const DEFAULT_TOP_K = 3;
+// 8 beat 3 for every model tried on the WixQA tuning set. See docs/DECISIONS.md.
+const DEFAULT_TOP_K = 8;
 
 // The OpenAI SDK cancels its own timeout once response headers arrive, so a stream that
 // stalls afterwards would hang forever. These deadlines are ours. Override them in milliseconds.
@@ -169,9 +170,11 @@ export async function retrieveContexts(
 
 // Reasoning models think before the first token, which dominates response time.
 export function modelSettings(env: Record<string, string | undefined> = process.env) {
-  const effort = env.OPENAI_REASONING_EFFORT;
+  // The default model answers with no reasoning step, which kept the first word under a second.
+  // A model chosen in OPENAI_MODEL gets no effort setting unless one is given.
+  const effort = env.OPENAI_REASONING_EFFORT || (env.OPENAI_MODEL ? undefined : "none");
   return {
-    modelName: env.OPENAI_MODEL || "gpt-5-nano",
+    modelName: env.OPENAI_MODEL || "gpt-5.4-nano",
     temperature: env.OPENAI_TEMPERATURE ? Number(env.OPENAI_TEMPERATURE) : 1,
     ...(effort ? { modelKwargs: { reasoning_effort: effort } } : {}),
   };

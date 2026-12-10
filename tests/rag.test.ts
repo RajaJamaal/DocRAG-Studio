@@ -63,7 +63,9 @@ test("streaming yields tokens, then sources with a status", async () => {
 
 test("reasoning effort is only sent when configured", async () => {
   const { modelSettings } = await import("../packages/retrieval/ragChain.js");
-  assert.equal("modelKwargs" in modelSettings({}), false);
+  assert.deepEqual(modelSettings({}).modelName, "gpt-5.4-nano");
+  assert.deepEqual((modelSettings({}) as any).modelKwargs, { reasoning_effort: "none" });
+  assert.equal("modelKwargs" in modelSettings({ OPENAI_MODEL: "gpt-4o-mini" }), false);
   assert.deepEqual((modelSettings({ OPENAI_REASONING_EFFORT: "minimal" }) as any).modelKwargs, { reasoning_effort: "minimal" });
   assert.equal(modelSettings({ OPENAI_TEMPERATURE: "0" }).temperature, 0);
 });
