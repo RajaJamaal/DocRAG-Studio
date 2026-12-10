@@ -25,7 +25,11 @@ async function main() {
   const chromaStore = await read("packages/retrieval/vectorStoreLoader/chroma.ts");
   const envExample = await read(".env.example");
   const readme = await read("README.md");
-  const sampleDoc = await read("data/sample.txt");
+  // data/ is git-ignored, so a fresh clone has no sample file. Check it only when it exists.
+  const sampleDoc = await read("data/sample.txt").catch((err) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw err;
+  });
   const runIngest = await read("packages/ingestion/runIngest.ts");
 
   // 1) Both API routes use the same RAG chain entrypoint.
